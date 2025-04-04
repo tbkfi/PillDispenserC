@@ -1,7 +1,6 @@
-# PillDispenserC
+# PillDispencerC
 ## SI-E Project
-
-- Project Description
-- Project Goals
-- Build Instructions
-
+Group members: -
+* Project Description
+* Project Goals
+* Build Instructions
