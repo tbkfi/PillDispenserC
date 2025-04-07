@@ -1,6 +1,47 @@
 # PillDispencerC
 ## SI-E Project
-Group members: -
-* Project Description
-* Project Goals
-* Build Instructions
+Group members: Matías Villa Lemes, Phoebe Kuusijärvi, Tuomo Björk.
+
+### Documentation
+- Project description and value proposition.
+- Software operation logic
+    - Summary
+    - Flowcharts
+- Teamwork documentation (division of labour, review and evaluation)
+
+## Project
+### Description
+An automated pill-dispenser with 8 slots (one reserved for calibration) with which to dispense daily medication to a patient. The dispenser is to turn at a set time daily, so the patient can receive their medication on time.
+
+The device is controlled by an RP2040, the wheel compartment is advanced with a stepper motor and its alignment is validated using an optical fork under the wheel, dispension of pills is confirmed using a piezoelectric sensor below the dispension slot. Device state is stored in non-volatile memory on-device, and logs are sent to a server using LoRaWAN for remote monitoring.
+
+
+### Goals
+
+
+#### Minimum
+
+1. Uncalibrated
+    - Begin with button press.
+    - Turn one full revolution and align sensor-slot at drop.
+    - Blink LEDs during calibration.
+2. Ready/Operational
+    - Keep LEDs on after calibration, to indicate readiness.
+    - Pressing a button will begin dispension cycle (for testing: once every 30s).
+    - Piezo-sensor is used to validated if a pill was actually dropped.
+        - error-case: Blink LEDs 5 times.
+3. Finished
+    - Set device status as uncalibrated after 7 full turns.
+
+#### Advanced
+1. Track and update device-state using non-volatile memory.
+    - Device can detect if it was reset mid-turn.
+        - Automatic recalibration if reset during a turn, without dispensing pills during the process.
+2. LoRaWAN connectivity and TX of updates to server.
+    - Update points: boot, dispension, dispenser empty, power-off during operation.
+
+### Build Instructions
+The program is tested to be buildable as-is within CLion, or via CLI using the provided `build.sh` bash-script. Note that `CMakeLists.txt` expects to have pico-sdk available within the same directory as this projects root (`/../pico-sdk`). If this is an issue, you must modify the `CMakeLists.txt` to fit your needs.
+
+### Software Logic
+TODO
