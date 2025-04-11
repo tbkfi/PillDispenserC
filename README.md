@@ -13,8 +13,10 @@ Group members: Matías Villa Lemes, Phoebe Kuusijärvi, Tuomo Björk.
 ### Description
 An automated pill-dispenser with 8 slots (one reserved for calibration) with which to dispense daily medication to a patient. The dispenser is to turn at a set time daily, so the patient can receive their medication on time.
 
-The device is controlled by an RP2040, the wheel compartment is advanced with a stepper motor and its alignment is validated using an optical fork under the wheel, dispension of pills is confirmed using a piezoelectric sensor below the dispension slot. Device state is stored in non-volatile memory on-device, and logs are sent to a server using LoRaWAN for remote monitoring.
+The device is controlled by an RP2040, the wheel compartment is advanced with a stepper motor and its alignment is validated using an optical fork under the wheel, dispension of pills is confirmed using a piezoelectric sensor below the dispension slot. Device state is stored in non-volatile memory on EEPROM (I2C), and logs are sent to a server using LoRaWAN (I2C) for remote monitoring.
 
+### Value Proposition
+TODO
 
 ### Goals
 
@@ -44,4 +46,5 @@ The device is controlled by an RP2040, the wheel compartment is advanced with a 
 The program is tested to be buildable as-is within CLion, or via CLI using the provided `build.sh` bash-script. Note that `CMakeLists.txt` expects to have pico-sdk available within the same directory as this projects root (`/../pico-sdk`). If this is an issue, you must modify the `CMakeLists.txt` to fit your needs.
 
 ### Software Logic
-TODO
+Working file for group members on flowcharts is [here](https://drive.google.com/file/d/1i0RLyp7xUHbSiGLMxyKmmjbEQw7UoNCl/view?usp=sharing).
+
