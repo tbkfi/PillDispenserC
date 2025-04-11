@@ -13,7 +13,7 @@ int main(void) {
 
 	while (true) {
 		printf("Running...\n");
-		sleep_ms(2000);
+		sleep_ms(1000);
 	}
 }
 
