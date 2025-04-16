@@ -1,4 +1,4 @@
-# PillDispencerC
+# PillDispenserC
 ## SI-E Project
 Group members: Matías Villa Lemes, Phoebe Kuusijärvi, Tuomo Björk.
 
@@ -16,7 +16,12 @@ An automated pill-dispenser with 8 slots (one reserved for calibration) with whi
 The device is controlled by an RP2040, the wheel compartment is advanced with a stepper motor and its alignment is validated using an optical fork under the wheel, dispension of pills is confirmed using a piezoelectric sensor below the dispension slot. Device state is stored in non-volatile memory on EEPROM (I2C), and logs are sent to a server using LoRaWAN (I2C) for remote monitoring.
 
 ### Value Proposition
-TODO
+- Takaa lääkkeiden saannin säännöllisesti ja ajallaan.
+- Vähentää virheellisiä lääkkeen ottoja / unohduksia.
+- Vähentää työtaakkaa hoitajilta.
+    - Lisäys: Vähentää tarvittavaa hekilöstö määrää
+- Etätarkkailu
+
 
 ### Goals
 
