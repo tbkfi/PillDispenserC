@@ -1,7 +1,9 @@
+// PillDispenserC
+// statemachine.c
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <time.h>
 
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
@@ -11,7 +13,31 @@
 #include "statemachine.h"
 
 
-static void init_pwm (uint pin, pwm_config *config, const uint duty) {
+void run_statemachine(sm_data *data) {
+	switch (data->state) {
+		case STATE_INIT:
+			data->state = state_init();
+			break;
+		case STATE_UNCALIB:
+			data->state = state_uncalib();
+			break;
+		case STATE_CALIB:
+			data->state = state_calib(data);
+			break;
+		case STATE_CALIBF:
+			data->state = state_calibf();
+			break;
+		case STATE_READY:
+			data->state = state_ready(data);
+			break;
+		case STATE_OPER:
+			data->state = state_oper(data);
+			break;
+	}
+}
+
+
+static void init_pwm(uint pin, pwm_config *config, const uint duty) {
 // Convenience for initialising LEDs with PWM
 	const uint slice = PWM_GPIO_SLICE_NUM(pin);
 	const uint chann = pwm_gpio_to_channel(pin);
@@ -49,16 +75,17 @@ static void init_optofork(void) {
 	adc_select_input(PIN_OPTOFORK);
 }
 
-static void set_duty (uint pin, uint duty) {
-	// Applies new duty
+static void set_duty(uint pin, uint duty) {
+// Convenince for updating PWM pin duty cycle
 	pwm_set_chan_level(PWM_GPIO_SLICE_NUM(pin), pwm_gpio_to_channel(pin), duty);
 }
 
-void run_stepper(const int delta, smData data) {
-// Advance stepper by a logical step relative to current index.
-// Does NOT keep track of slot pos.
-	const uint table_step_halfs[8][4] = {
-	// Half-steps table for driving stepper motor
+static void run_stepper(int delta, sm_data *data) {
+// Step the stepper motor (relative to current stepper_index) by delta
+	int8_t incr = 0;
+	if (delta > 0) { incr = 1; } else { incr = -1; }
+
+	const uint8_t table[8][4] = {
 		{1, 0, 0, 0},
 		{1, 1, 0, 0},
 		{0, 1, 0, 0},
@@ -68,23 +95,27 @@ void run_stepper(const int delta, smData data) {
 		{0, 0, 0, 1},
 		{1, 0, 0, 1} 
 	};
-	data.gear = (data.gear + delta + MOTOR_PHASES) % MOTOR_PHASES;
 
-	gpio_put(PIN_STEPPER1, table_step_halfs[data.gear][0]);
-	gpio_put(PIN_STEPPER2, table_step_halfs[data.gear][1]);
-	gpio_put(PIN_STEPPER3, table_step_halfs[data.gear][2]);
-	gpio_put(PIN_STEPPER4, table_step_halfs[data.gear][3]);
-	sleep_us(STEPPER_COIL_US);
+	for (int i = 0; i < abs(delta); i++) {
+	// Increment stepper_index and move head, for 'delta' times
+		data->stepper_index = (data->stepper_index + incr + STEPPER_INDEX_COUNT) % STEPPER_INDEX_COUNT;
+		data->rev_step_current = (data->rev_step_total + incr + data->rev_step_total) % data->rev_step_total;
+		gpio_put(PIN_STEPPER1, table[data->stepper_index][0]);
+		gpio_put(PIN_STEPPER2, table[data->stepper_index][1]);
+		gpio_put(PIN_STEPPER3, table[data->stepper_index][2]);
+		gpio_put(PIN_STEPPER4, table[data->stepper_index][3]);
+		sleep_us(STEPPER_COIL_US);	// Coil on duration per step
+	}
 
-	// Shut off coils before exit
+	// Shut coils off before exit
 	gpio_put(PIN_STEPPER1, 0);
 	gpio_put(PIN_STEPPER2, 0);
 	gpio_put(PIN_STEPPER3, 0);
 	gpio_put(PIN_STEPPER4, 0);
 }
 
-bool stInit(void) {
-// Initialise everything needed
+static sm_state_t state_init(void) {
+// Initialise device and components
 	stdio_init_all();
 	fprintf(stdout, "\n<BOOT>\n");
 
@@ -105,10 +136,10 @@ bool stInit(void) {
 	init_stepper();
 	init_optofork();
 
-	return true;
+	return STATE_UNCALIB;
 }
 
-bool stUncalib(void) {
+static sm_state_t state_uncalib(void) {
 // Device is uncalibrated, waiting for user input to calibrate
 	set_duty(PIN_LED1, CLK_WRAP+1);
 	set_duty(PIN_LED2, CLK_WRAP+1);
@@ -117,107 +148,85 @@ bool stUncalib(void) {
 	if (!gpio_get(PIN_SW2)) {
 		while (!gpio_get(PIN_SW2));
 		sleep_ms(50);
-		return true; // Continue to CALIB
+		return STATE_CALIB;
 	}
 	
-	return false;
+	return STATE_UNCALIB;
 }
 
-bool stCalib(void) {
-// Find Head, Calibrate Steps, Return to Head.
-	uint head_found = 0;
-	uint calib_revolutions = 3;
-	uint total = 0;
+static sm_state_t state_calibf(void) {
+// Calibration failed, indicate to user
+}
 
-	for (int i = 0; i < MOTOR_RESOLUTION * 4; i++) {
-	// Find head (4 revs. max tries)
-		cmd_run(1);
-		//printf("%d/%d\n",i,MOTOR_RESOLUTION/MOTOR_SLOTS/2);
-		if (adc_read() < OPTICAL_THRESHOLD && i > MOTOR_RESOLUTION/MOTOR_SLOTS/2) {
-		// if i> qurantees a whole revolution!
-			head_found = 1;
-			printf("\n[CALIB] Finding Head SUCCESSFUL\n");
+static sm_state_t state_calib(sm_data *data) {
+// Find HEAD, Count steps per revolution, Leave at HEAD
+	bool head_found = 0;
+	uint8_t rev_count = 3;
+	uint16_t total = 0;
+
+	for (int i = 0; i < STEPPER_EXPECTED_STEPS * rev_count; i++) {
+	// Attempt to find HEAD
+		run_stepper(1, data);
+		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
+			head_found = true;
 			break;
 		}
 	}
 	if (!head_found) {
-		printf("\n[CALIB] Finding Head FAILED\n");
-		motor_coil_off();
-		return;
+		return STATE_CALIBF;
 	}
 
-	printf("[CALIB] Counting steps...\n");
-	for (int i = 0; i < calib_revolutions; i++) {
-	// Calibrate logical steps in a revolution
-		for (int j = 0; j < MOTOR_RESOLUTION * 2; j++) {
-			cmd_run(1);
+	for (int i = 0; i < rev_count; i++) {
+	// Count steps in revolution
+		for (int j = 0; j < STEPPER_EXPECTED_STEPS * 2; j++) {
+			run_stepper(1, data);
 			total++;
-			if (adc_read() < OPTICAL_THRESHOLD && j > MOTOR_RESOLUTION*2 / MOTOR_SLOTS) {
-				printf("[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, calib_revolutions, j+1);
+			if (adc_read() < OPTICAL_THRESHOLD && j > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
+				printf("[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, rev_count, j+1);
 				break;
 			}
 		}
 	}
 
-	for (int i = 0; i < (MOTOR_RESOLUTION / MOTOR_SLOTS) / MOTOR_OFFSET; ++i) {
-	// Offset for physical mismatch
-		cmd_run(1);
+	for (int i = 0; i < STEPPER_OFFSET_STEPS; ++i) {
+	// Apply physical offset to align drop-hole
+		run_stepper(1, data);
 	}
-	printf("[CALIB] Offset applied\n");
 
-	stepper_status.calibration = true;
-	stepper_status.steps = total / calib_revolutions;
-	stepper_status.pos = 0;
-	printf("[CALIB] Counted %u steps for %u revolutions (%u per rev.)\n", total, calib_revolutions, stepper_status.steps);
-}
-	return false;
+	data->rev_step_total = total / rev_count;
+	printf("[CALIB] Counted %u steps for %u revolutions (%u per rev.)\n", total, rev_count, data->rev_step_total);
+	return STATE_READY;
 }
 
-bool stReady(smData *data) {
+static sm_state_t state_ready(sm_data *data) {
 // Calibration is complete, waiting for user input to start
-	set_duty(PIN_LED1, CLK_WRAP+1)
-	set_duty(PIN_LED2, CLK_WRAP+1)
-	set_duty(PIN_LED3, CLK_WRAP+1)
+	set_duty(PIN_LED1, CLK_WRAP+1);
+	set_duty(PIN_LED2, CLK_WRAP+1);
+	set_duty(PIN_LED3, CLK_WRAP+1);
 
 	if (!gpio_get(PIN_SW2)) {
 		while(!gpio_get(PIN_SW2));
 		sleep_ms(50);
 		data->time_prev_pill = time_us_32();
-		return true;
+		return STATE_OPER;
 	}
-	return false;
+	return STATE_READY;
 }
 
-void stOper(smData *data) {
+static sm_state_t state_oper(sm_data *data) {
 // Device is dispensing pills
 	uint32_t time_now = time_us_32();
 	uint32_t time_prev = data->time_prev_pill;
 	
-	set_duty(PIN_LED1, CLK_WRAP+1)
-	set_duty(PIN_LED2, CLK_WRAP+1)
-	set_duty(PIN_LED3, CLK_WRAP+1)
+	set_duty(PIN_LED1, CLK_WRAP+1);
+	set_duty(PIN_LED2, CLK_WRAP+1);
+	set_duty(PIN_LED3, CLK_WRAP+1);
 
 	// Dispense pill (drive 1 slot)
-	if (time_now - time_prev >= PILL_INTERVAL ) {
-		for (int i = 0; i < (data->total_steps / PILL_SLOTS); i++) {
-			run_stepper(1);
+	if (time_now - time_prev >= PILL_INTERVAL) {
+		for (int i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) {
+			run_stepper(1, data);
 		}
-		data->pill_position = (data->pill_position + 1 + PILL_SLOTS) % PILL_SLOTS;
 	}
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
