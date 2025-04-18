@@ -3,7 +3,6 @@
 #ifndef STATEMACHINE_H // Include guard (begin)
 #define STATEMACHINE_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #define PIN_SW1 7
@@ -23,6 +22,7 @@
 
 #define PILL_SLOTS 8					// Slots in turning wheel
 #define PILL_INTERVAL (30 * 1000000)	// Dispense interval (30s)
+#define OPTICAL_ADC 2					// Optical fork ADC number
 #define OPTICAL_THRESHOLD 512			// Optical fork detection threshold
 
 #define STEPPER_EXPECTED_STEPS 4096		// Expected total steps per revolution
@@ -34,7 +34,7 @@
 typedef enum {
 	STATE_INIT,		// Device & Component initialisation
 	STATE_UNCALIB,	// Device is waiting for calib to begin
-	STATE_CALIBF,	// Device calibration failed
+	STATE_CALIBF,	// Device calibration failed, informing user
 	STATE_CALIB,	// Device is currently calibrating
 	STATE_READY,	// Device is waiting for signal to start operating
 	STATE_OPER,		// Device is dispensing pills
@@ -43,12 +43,14 @@ typedef enum {
 typedef struct {
 	sm_state_t state;				// Current state
 	uint8_t stepper_index;			// Current gear index (0-7)
-	uint32_t rev_step_total;		// Number of total steps in revolution
-	uint32_t rev_step_current;		// Number of steps along current revolution
+	uint16_t rev_step_total;		// Number of total steps in revolution
+	uint16_t rev_step_current;		// Number of steps along current revolution
+	uint8_t pill_slot;				// Current pill slot position
 	uint32_t time_prev_pill;		// When was previous pill dispensed
 } sm_data;
 
 // External functions
+void init_statemachine(sm_data *data); 
 void run_statemachine(sm_data *data);
 
 // Internal functions

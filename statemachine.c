@@ -13,7 +13,18 @@
 #include "statemachine.h"
 
 
+void init_statemachine(sm_data *data) {
+// Set default values for statemachine
+	data->state = STATE_INIT;
+	data->stepper_index = 0;
+	data->rev_step_total = 0;
+	data->rev_step_current = 0;
+	data->pill_slot = 0;
+	data->time_prev_pill = 0;
+}
+
 void run_statemachine(sm_data *data) {
+// Run the statemachine
 	switch (data->state) {
 		case STATE_INIT:
 			data->state = state_init();
@@ -37,7 +48,7 @@ void run_statemachine(sm_data *data) {
 }
 
 
-static void init_pwm(uint pin, pwm_config *config, const uint duty) {
+static void init_pwm(uint pin, pwm_config *config, uint duty) {
 // Convenience for initialising LEDs with PWM
 	const uint slice = PWM_GPIO_SLICE_NUM(pin);
 	const uint chann = pwm_gpio_to_channel(pin);
@@ -72,7 +83,7 @@ static void init_optofork(void) {
 	adc_init();
 	adc_gpio_init(PIN_OPTOFORK);
 	gpio_pull_up(PIN_OPTOFORK);
-	adc_select_input(PIN_OPTOFORK);
+	adc_select_input(OPTICAL_ADC);
 }
 
 static void set_duty(uint pin, uint duty) {
@@ -117,7 +128,7 @@ static void run_stepper(int delta, sm_data *data) {
 static sm_state_t state_init(void) {
 // Initialise device and components
 	stdio_init_all();
-	fprintf(stdout, "\n<BOOT>\n");
+	fprintf(stdout, "\n<BOOT (PILLDISPENSER)>\n");
 
 	// LED (with PWM)
 	pwm_config pwmc = pwm_get_default_config();
@@ -141,9 +152,9 @@ static sm_state_t state_init(void) {
 
 static sm_state_t state_uncalib(void) {
 // Device is uncalibrated, waiting for user input to calibrate
-	set_duty(PIN_LED1, CLK_WRAP+1);
-	set_duty(PIN_LED2, CLK_WRAP+1);
-	set_duty(PIN_LED3, CLK_WRAP+1);
+	set_duty(PIN_LED1, (CLK_WRAP+1)/2);
+	set_duty(PIN_LED2, (CLK_WRAP+1)/2);
+	set_duty(PIN_LED3, (CLK_WRAP+1)/2);
 
 	if (!gpio_get(PIN_SW2)) {
 		while (!gpio_get(PIN_SW2));
@@ -160,41 +171,40 @@ static sm_state_t state_calibf(void) {
 
 static sm_state_t state_calib(sm_data *data) {
 // Find HEAD, Count steps per revolution, Leave at HEAD
-	bool head_found = 0;
+	bool head_found = false;
 	uint8_t rev_count = 3;
 	uint16_t total = 0;
 
+	fprintf(stdout, "[CALIB] Attempting to reset HEAD\n");
 	for (int i = 0; i < STEPPER_EXPECTED_STEPS * rev_count; i++) {
-	// Attempt to find HEAD
 		run_stepper(1, data);
 		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
 			head_found = true;
 			break;
 		}
 	}
-	if (!head_found) {
-		return STATE_CALIBF;
-	}
+	if (!head_found) return STATE_CALIBF;
 
+	fprintf(stdout, "[CALIB] Counting steps in revolution\n");
 	for (int i = 0; i < rev_count; i++) {
-	// Count steps in revolution
 		for (int j = 0; j < STEPPER_EXPECTED_STEPS * 2; j++) {
 			run_stepper(1, data);
 			total++;
 			if (adc_read() < OPTICAL_THRESHOLD && j > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
-				printf("[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, rev_count, j+1);
+				fprintf(stdout, "[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, rev_count, j+1);
 				break;
 			}
 		}
 	}
+	data->rev_step_total = total / rev_count;
+	fprintf(stdout, "[CALIB] Counted %u steps for %u revolutions (%u per rev.)\n", total, rev_count, data->rev_step_total);
 
+	fprintf(stdout, "[CALIB] Applying slot offset\n");
 	for (int i = 0; i < STEPPER_OFFSET_STEPS; ++i) {
-	// Apply physical offset to align drop-hole
 		run_stepper(1, data);
 	}
+	data->pill_slot = 0;
 
-	data->rev_step_total = total / rev_count;
-	printf("[CALIB] Counted %u steps for %u revolutions (%u per rev.)\n", total, rev_count, data->rev_step_total);
 	return STATE_READY;
 }
 
@@ -215,18 +225,23 @@ static sm_state_t state_ready(sm_data *data) {
 
 static sm_state_t state_oper(sm_data *data) {
 // Device is dispensing pills
-	uint32_t time_now = time_us_32();
-	uint32_t time_prev = data->time_prev_pill;
+	uint32_t time_delta = time_us_32() - data->time_prev_pill;
 	
 	set_duty(PIN_LED1, CLK_WRAP+1);
 	set_duty(PIN_LED2, CLK_WRAP+1);
 	set_duty(PIN_LED3, CLK_WRAP+1);
 
 	// Dispense pill (drive 1 slot)
-	if (time_now - time_prev >= PILL_INTERVAL) {
+	printf("T_DELTA: %u (slot %u)\n", time_delta, data->pill_slot);
+	if (time_delta >= PILL_INTERVAL) {
+		data->time_prev_pill = time_us_32();
 		for (int i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) {
 			run_stepper(1, data);
 		}
+		data->pill_slot++;
 	}
+	if (data->pill_slot == 7) return STATE_UNCALIB;
+
+	return STATE_OPER;
 }
 
