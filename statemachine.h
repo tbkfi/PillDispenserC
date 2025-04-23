@@ -9,9 +9,9 @@
 #define PIN_SW1 7
 #define PIN_SW2 8
 #define PIN_SW3 9
-#define PIN_LED1 21
-#define PIN_LED2 22
-#define PIN_LED3 23
+#define PIN_LED1 20
+#define PIN_LED2 21
+#define PIN_LED3 22
 #define PIN_STEPPER1 2
 #define PIN_STEPPER2 3
 #define PIN_STEPPER3 6
@@ -30,11 +30,11 @@
 
 #define CLK_DIV 125						// Speed divisor
 #define CLK_WRAP 999					// N+1 resolution
-#define LED_BLINK_SPEED_US (1 * 1000000)// Led blink speed
+#define LED_BLINK_SPEED_US (1 * 500000)// Led blink speed (0.5s)
 
 #define PILL_SLOTS 8					// Slots in turning wheel
-#define PILL_INTERVAL (30 * 1000000)	// Dispense interval (30s)
-#define PILL_DROP_T (1 * 100000)		// Expected pill drop window
+#define PILL_INTERVAL (15 * 1000000)		// Dispense interval (30s)
+#define PILL_DROP_T_US (5 * 1000000 / 10)	// Expected pill drop window
 #define OPTICAL_ADC 2					// Optical fork ADC number
 #define OPTICAL_THRESHOLD 512			// Optical fork detection threshold
 
@@ -51,6 +51,7 @@ typedef enum {
 	STATE_CALIB,	// Device is currently calibrating
 	STATE_READY,	// Device is waiting for signal to start operating
 	STATE_OPER,		// Device is dispensing pills
+	STATE_DROPF,	// Dropping pill failed
 } sm_state_t;
 
 typedef struct {
@@ -76,5 +77,6 @@ static sm_state_t state_calib(sm_data *data);
 static sm_state_t state_calibf(sm_data *data);
 static sm_state_t state_ready(sm_data *data);
 static sm_state_t state_oper(sm_data *data);
+static sm_state_t state_dropf(sm_data *data);
 
 #endif // Include guard (end)

@@ -12,6 +12,8 @@
 
 #include "statemachine.h"
 
+static bool pill_dropped = false;
+
 
 void init_statemachine(sm_data *data) {
 // Set default values for statemachine
@@ -44,6 +46,9 @@ void run_statemachine(sm_data *data) {
 			break;
 		case STATE_OPER:
 			data->state = state_oper(data);
+			break;
+		case STATE_DROPF:
+			data->state = state_dropf(data);
 			break;
 	}
 }
@@ -103,15 +108,16 @@ static void init_optofork(void) {
 }
 
 static void handler_piezo(uint gpio, uint32_t event_mask) {
-// Handle detection from piezo signal
-	printf("PIEZO!\n");
+// Handle detection from piezo signal (file static var.)
+	pill_dropped = true;
 }
+
 static void init_piezo(gpio_irq_callback_t callback) {
 // Convenience for initialising Piezo sensor with IRQ
+// IRQ should not be always on: gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, callback);
 	gpio_init(PIN_PIEZO);
 	gpio_pull_up(PIN_PIEZO);
 	gpio_set_dir(PIN_PIEZO, GPIO_IN);
-	gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, callback);
 }
 
 
@@ -120,7 +126,7 @@ static void set_duty(uint pin, uint duty) {
 	pwm_set_chan_level(PWM_GPIO_SLICE_NUM(pin), pwm_gpio_to_channel(pin), duty);
 }
 
-static void blink_leds(sm_data *data) {
+static bool blink_leds(sm_data *data) {
 // Toggle leds on/off depending on current state and last toggle time
 	if (time_us_32() - data->led_last_trigger > LED_BLINK_SPEED_US) {
 		bool led_state = !gpio_get(PIN_LED1);
@@ -128,7 +134,9 @@ static void blink_leds(sm_data *data) {
 		gpio_put(PIN_LED2, led_state);
 		gpio_put(PIN_LED3, led_state);
 		data->led_last_trigger = time_us_32();
+		return true;
 	}
+	return false;
 }
 
 static void run_stepper(int delta, sm_data *data) {
@@ -233,7 +241,7 @@ static sm_state_t state_calib(sm_data *data) {
 	for (int i = 0; i < STEPPER_EXPECTED_STEPS * rev_count; i++) {
 		run_stepper(1, data);
 		blink_leds(data);
-		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
+		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS / 2) {
 			head_found = true;
 			break;
 		}
@@ -266,9 +274,6 @@ static sm_state_t state_calib(sm_data *data) {
 
 static sm_state_t state_ready(sm_data *data) {
 // Calibration is complete, waiting for user input to start
-	//set_duty(PIN_LED1, CLK_WRAP+1);
-	//set_duty(PIN_LED2, CLK_WRAP+1);
-	//set_duty(PIN_LED3, CLK_WRAP+1);
 	gpio_put(PIN_LED1, 1);
 	gpio_put(PIN_LED2, 1);
 	gpio_put(PIN_LED3, 1);
@@ -284,39 +289,44 @@ static sm_state_t state_ready(sm_data *data) {
 
 static sm_state_t state_oper(sm_data *data) {
 // Device is dispensing pills
+	data->pill_dropped = false;
 	uint32_t time_delta = time_us_32() - data->time_prev_pill;
-	
-	set_duty(PIN_LED1, CLK_WRAP+1);
-	set_duty(PIN_LED2, CLK_WRAP+1);
-	set_duty(PIN_LED3, CLK_WRAP+1);
 
-	// Dispense pill (drive 1 slot)
+	gpio_put(PIN_LED1, 1);
+	gpio_put(PIN_LED2, 1);
+	gpio_put(PIN_LED3, 1);
+
 	printf("T_DELTA: %u (slot %u)\n", time_delta, data->pill_slot);
 	if (time_delta >= PILL_INTERVAL) {
+	// Dispense pill (drive 1 slot) after enough time has passed, enable piezo irq
+		gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, handler_piezo);
 		for (int i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) {
 			run_stepper(1, data);
 		}
-		
 		data->time_prev_pill = time_us_32();
-		while (!data->pill_dropped || time_us_32() - data->time_prev_pill > PILL_DROP_T) {
-		// Wait until pill is verified to be dropped, or timeout: t=sqrt(2x/a)= ~0.1s
-			printf("waiting for pill\n");
-		}
-		if (!data->pill_dropped) {
-		// Pill was not dropped, blink lights 5 times
-			for (uint8_t i; i < 5; i++) {
-				blink_leds(data);
-			}
-		}
-		else {
-		// Pill was dropped within timewindow
-			fprintf(stdout, "[OPER] PILL DETECTED AS DROPPED!\n");
-			data->pill_dropped = false;
-		}
 		data->pill_slot++;
-	}
-	if (data->pill_slot == 7) return STATE_UNCALIB;
 
+		// Wait until pill is verified to be dropped, or past timeout period: t=sqrt(2x/a)= ~0.1s
+		while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_T_US);
+		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
+		if (!pill_dropped) return STATE_DROPF; // If no pill, indicate failure
+		pill_dropped = false; // Reset drop-value for next round
+	}
+
+	// If gone through all pill slots, reset to start
+	if (data->pill_slot >= PILL_SLOTS-1) return STATE_UNCALIB;
+
+	return STATE_OPER;
+}
+
+static sm_state_t state_dropf(sm_data *data) {
+// Device didn't detect a pill drop, indicate fail by blinking 5 times
+	uint8_t blink_count_target = 5;
+	uint8_t blink_count = 0;
+
+	while (blink_count != blink_count_target * 2) {
+		if (blink_leds(data)) blink_count++;
+	}
 	return STATE_OPER;
 }
 
