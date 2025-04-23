@@ -21,6 +21,7 @@ void init_statemachine(sm_data *data) {
 	data->rev_step_current = 0;
 	data->pill_slot = 0;
 	data->time_prev_pill = 0;
+	data->led_last_trigger = 0;
 }
 
 void run_statemachine(sm_data *data) {
@@ -36,7 +37,7 @@ void run_statemachine(sm_data *data) {
 			data->state = state_calib(data);
 			break;
 		case STATE_CALIBF:
-			data->state = state_calibf();
+			data->state = state_calibf(data);
 			break;
 		case STATE_READY:
 			data->state = state_ready(data);
@@ -47,6 +48,21 @@ void run_statemachine(sm_data *data) {
 	}
 }
 
+
+static void init_led(void) {
+// Convenience for initialising LEDs without PWM
+	gpio_init(PIN_LED1);
+	gpio_init(PIN_LED2);
+	gpio_init(PIN_LED3);
+
+	gpio_set_dir(PIN_LED1, GPIO_OUT);
+	gpio_set_dir(PIN_LED2, GPIO_OUT);
+	gpio_set_dir(PIN_LED3, GPIO_OUT);
+
+	gpio_put(PIN_LED1, 0);
+	gpio_put(PIN_LED2, 0);
+	gpio_put(PIN_LED3, 0);
+}
 
 static void init_pwm(uint pin, pwm_config *config, uint duty) {
 // Convenience for initialising LEDs with PWM
@@ -86,9 +102,33 @@ static void init_optofork(void) {
 	adc_select_input(OPTICAL_ADC);
 }
 
+static void handler_piezo(uint gpio, uint32_t event_mask) {
+// Handle detection from piezo signal
+	printf("PIEZO!\n");
+}
+static void init_piezo(gpio_irq_callback_t callback) {
+// Convenience for initialising Piezo sensor with IRQ
+	gpio_init(PIN_PIEZO);
+	gpio_pull_up(PIN_PIEZO);
+	gpio_set_dir(PIN_PIEZO, GPIO_IN);
+	gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, callback);
+}
+
+
 static void set_duty(uint pin, uint duty) {
-// Convenince for updating PWM pin duty cycle
+// Convenience for updating PWM pin duty cycle
 	pwm_set_chan_level(PWM_GPIO_SLICE_NUM(pin), pwm_gpio_to_channel(pin), duty);
+}
+
+static void blink_leds(sm_data *data) {
+// Toggle leds on/off depending on current state and last toggle time
+	if (time_us_32() - data->led_last_trigger > LED_BLINK_SPEED_US) {
+		bool led_state = !gpio_get(PIN_LED1);
+		gpio_put(PIN_LED1, led_state);
+		gpio_put(PIN_LED2, led_state);
+		gpio_put(PIN_LED3, led_state);
+		data->led_last_trigger = time_us_32();
+	}
 }
 
 static void run_stepper(int delta, sm_data *data) {
@@ -130,21 +170,23 @@ static sm_state_t state_init(void) {
 	stdio_init_all();
 	fprintf(stdout, "\n<BOOT (PILLDISPENSER)>\n");
 
-	// LED (with PWM)
+	// LED 
 	pwm_config pwmc = pwm_get_default_config();
 	pwm_config_set_clkdiv_int(&pwmc, CLK_DIV);
 	pwm_config_set_wrap(&pwmc, CLK_WRAP);
-	init_pwm(PIN_LED1, &pwmc, 500);
-	init_pwm(PIN_LED2, &pwmc, 500);
-	init_pwm(PIN_LED3, &pwmc, 500);
+	init_led();
+	//init_pwm(PIN_LED1, &pwmc, 500);
+	//init_pwm(PIN_LED2, &pwmc, 500);
+	//init_pwm(PIN_LED3, &pwmc, 500);
 
 	// SW
 	gpio_init(PIN_SW2);
 	gpio_set_dir(PIN_SW2, GPIO_IN);
 	gpio_pull_up(PIN_SW2);
 
-	// Stepper & Optofork
+	// Stepper & Optofork & Piezo
 	init_stepper();
+	init_piezo(handler_piezo);
 	init_optofork();
 
 	return STATE_UNCALIB;
@@ -152,9 +194,12 @@ static sm_state_t state_init(void) {
 
 static sm_state_t state_uncalib(void) {
 // Device is uncalibrated, waiting for user input to calibrate
-	set_duty(PIN_LED1, (CLK_WRAP+1)/2);
-	set_duty(PIN_LED2, (CLK_WRAP+1)/2);
-	set_duty(PIN_LED3, (CLK_WRAP+1)/2);
+	//set_duty(PIN_LED1, (CLK_WRAP+1)/2);
+	//set_duty(PIN_LED2, (CLK_WRAP+1)/2);
+	//set_duty(PIN_LED3, (CLK_WRAP+1)/2);
+	gpio_put(PIN_LED1, 1);
+	gpio_put(PIN_LED2, 1);
+	gpio_put(PIN_LED3, 1);
 
 	if (!gpio_get(PIN_SW2)) {
 		while (!gpio_get(PIN_SW2));
@@ -165,8 +210,17 @@ static sm_state_t state_uncalib(void) {
 	return STATE_UNCALIB;
 }
 
-static sm_state_t state_calibf(void) {
+static sm_state_t state_calibf(sm_data *data) {
 // Calibration failed, indicate to user
+	blink_leds(data);
+
+	fprintf(stderr, "[CALIB] FAILED\n");
+	if (!gpio_get(PIN_SW2)) {
+		while (!gpio_get(PIN_SW2));
+		sleep_ms(50);
+		return STATE_UNCALIB;
+	}
+	return STATE_CALIBF;
 }
 
 static sm_state_t state_calib(sm_data *data) {
@@ -178,6 +232,7 @@ static sm_state_t state_calib(sm_data *data) {
 	fprintf(stdout, "[CALIB] Attempting to reset HEAD\n");
 	for (int i = 0; i < STEPPER_EXPECTED_STEPS * rev_count; i++) {
 		run_stepper(1, data);
+		blink_leds(data);
 		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
 			head_found = true;
 			break;
@@ -189,6 +244,7 @@ static sm_state_t state_calib(sm_data *data) {
 	for (int i = 0; i < rev_count; i++) {
 		for (int j = 0; j < STEPPER_EXPECTED_STEPS * 2; j++) {
 			run_stepper(1, data);
+			blink_leds(data);
 			total++;
 			if (adc_read() < OPTICAL_THRESHOLD && j > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
 				fprintf(stdout, "[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, rev_count, j+1);
@@ -210,9 +266,12 @@ static sm_state_t state_calib(sm_data *data) {
 
 static sm_state_t state_ready(sm_data *data) {
 // Calibration is complete, waiting for user input to start
-	set_duty(PIN_LED1, CLK_WRAP+1);
-	set_duty(PIN_LED2, CLK_WRAP+1);
-	set_duty(PIN_LED3, CLK_WRAP+1);
+	//set_duty(PIN_LED1, CLK_WRAP+1);
+	//set_duty(PIN_LED2, CLK_WRAP+1);
+	//set_duty(PIN_LED3, CLK_WRAP+1);
+	gpio_put(PIN_LED1, 1);
+	gpio_put(PIN_LED2, 1);
+	gpio_put(PIN_LED3, 1);
 
 	if (!gpio_get(PIN_SW2)) {
 		while(!gpio_get(PIN_SW2));
@@ -234,9 +293,25 @@ static sm_state_t state_oper(sm_data *data) {
 	// Dispense pill (drive 1 slot)
 	printf("T_DELTA: %u (slot %u)\n", time_delta, data->pill_slot);
 	if (time_delta >= PILL_INTERVAL) {
-		data->time_prev_pill = time_us_32();
 		for (int i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) {
 			run_stepper(1, data);
+		}
+		
+		data->time_prev_pill = time_us_32();
+		while (!data->pill_dropped || time_us_32() - data->time_prev_pill > PILL_DROP_T) {
+		// Wait until pill is verified to be dropped, or timeout: t=sqrt(2x/a)= ~0.1s
+			printf("waiting for pill\n");
+		}
+		if (!data->pill_dropped) {
+		// Pill was not dropped, blink lights 5 times
+			for (uint8_t i; i < 5; i++) {
+				blink_leds(data);
+			}
+		}
+		else {
+		// Pill was dropped within timewindow
+			fprintf(stdout, "[OPER] PILL DETECTED AS DROPPED!\n");
+			data->pill_dropped = false;
 		}
 		data->pill_slot++;
 	}
