@@ -33,7 +33,7 @@ void run_statemachine(sm_data *data) {
 			data->state = state_init();
 			break;
 		case STATE_UNCALIB:
-			data->state = state_uncalib();
+			data->state = state_uncalib(data);
 			break;
 		case STATE_CALIB:
 			data->state = state_calib(data);
@@ -200,14 +200,9 @@ static sm_state_t state_init(void) {
 	return STATE_UNCALIB;
 }
 
-static sm_state_t state_uncalib(void) {
+static sm_state_t state_uncalib(sm_data *data) {
 // Device is uncalibrated, waiting for user input to calibrate
-	//set_duty(PIN_LED1, (CLK_WRAP+1)/2);
-	//set_duty(PIN_LED2, (CLK_WRAP+1)/2);
-	//set_duty(PIN_LED3, (CLK_WRAP+1)/2);
-	gpio_put(PIN_LED1, 1);
-	gpio_put(PIN_LED2, 1);
-	gpio_put(PIN_LED3, 1);
+	blink_leds(data);
 
 	if (!gpio_get(PIN_SW2)) {
 		while (!gpio_get(PIN_SW2));
@@ -289,7 +284,7 @@ static sm_state_t state_ready(sm_data *data) {
 
 static sm_state_t state_oper(sm_data *data) {
 // Device is dispensing pills
-	data->pill_dropped = false;
+	pill_dropped = false;
 	uint32_t time_delta = time_us_32() - data->time_prev_pill;
 
 	gpio_put(PIN_LED1, 1);
@@ -310,7 +305,6 @@ static sm_state_t state_oper(sm_data *data) {
 		while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_T_US);
 		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
 		if (!pill_dropped) return STATE_DROPF; // If no pill, indicate failure
-		pill_dropped = false; // Reset drop-value for next round
 	}
 
 	// If gone through all pill slots, reset to start

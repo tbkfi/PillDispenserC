@@ -61,7 +61,6 @@ typedef struct {
 	uint16_t rev_step_current;		// Number of steps along current revolution
 	uint8_t pill_slot;				// Current pill slot position
 	uint32_t time_prev_pill;		// When was previous pill dispensed
-	bool pill_dropped;				// Did the pill drop?
 	bool led_shine;					// Are the leds shining?
 	uint32_t led_last_trigger;		// When was leds last triggered?
 } sm_data;
@@ -72,7 +71,7 @@ void run_statemachine(sm_data *data);
 
 // Internal functions
 static sm_state_t state_init(void);
-static sm_state_t state_uncalib(void);
+static sm_state_t state_uncalib(sm_data *data);
 static sm_state_t state_calib(sm_data *data);
 static sm_state_t state_calibf(sm_data *data);
 static sm_state_t state_ready(sm_data *data);
