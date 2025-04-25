@@ -77,6 +77,7 @@ static sm_state_t state_init(void) {
 	init_piezo();
 	init_optofork();
 
+	fprintf(stdout, "[INIT] No previous data found, moving to UNCALIB!\n");
 	return STATE_UNCALIB;
 }
 
@@ -84,9 +85,8 @@ static sm_state_t state_uncalib(sm_data *data) {
 // Device is uncalibrated, waiting for user input to calibrate
 	blink_leds(data);
 
-	if (!gpio_get(PIN_SW2)) {
-		while (!gpio_get(PIN_SW2));
-		sleep_ms(50);
+	if (sw_press(PIN_SW2)) {
+		fprintf(stdout, "[UNCALIB] Moving to CALIB\n");
 		return STATE_CALIB;
 	}
 	
@@ -95,12 +95,10 @@ static sm_state_t state_uncalib(sm_data *data) {
 
 static sm_state_t state_calibf(sm_data *data) {
 // Calibration failed, indicate to user
-	blink_leds(data);
+	blink_leds_err(data);
 
-	fprintf(stderr, "[CALIB] FAILED\n");
-	if (!gpio_get(PIN_SW2)) {
-		while (!gpio_get(PIN_SW2));
-		sleep_ms(50);
+	if (sw_press(PIN_SW2)) {
+		fprintf(stdout, "[CALIBF] Acknowledged, moving to UNCALIB!\n");
 		return STATE_UNCALIB;
 	}
 	return STATE_CALIBF;
@@ -121,7 +119,10 @@ static sm_state_t state_calib(sm_data *data) {
 			break;
 		}
 	}
-	if (!head_found) return STATE_CALIBF;
+	if (!head_found) {
+		fprintf(stderr, "[CALIB] Failed to find HEAD, moving to CALIBF!\n");
+		return STATE_CALIBF;
+	}
 
 	fprintf(stdout, "[CALIB] Counting steps in revolution\n");
 	for (int i = 0; i < rev_count; i++) {
@@ -144,6 +145,7 @@ static sm_state_t state_calib(sm_data *data) {
 	}
 	data->pill_slot = 0;
 
+	fprintf(stdout, "[CALIB] Calibration complete, moving to READY!\n");
 	return STATE_READY;
 }
 
@@ -153,6 +155,7 @@ static sm_state_t state_ready(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		data->time_prev_pill = time_us_32();
+		fprintf(stdout, "[READY] Moving to OPER!\n");
 		return STATE_OPER;
 	}
 	return STATE_READY;
@@ -168,6 +171,7 @@ static sm_state_t state_oper(sm_data *data) {
 
 	if (time_elapsed >= PILL_DROP_INTERVAL_US) {
 	// Dispense pill (drive 1 slot) after enough time has passed, and enable piezo irq
+		fprintf(stdout, "[OPER] Dispensing pill from slot %u/%u)\n", data->pill_slot+1, PILL_SLOTS-1);
 		gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, handler_piezo);
 
 		for (uint16_t i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) { run_stepper(1, data); }
@@ -179,7 +183,12 @@ static sm_state_t state_oper(sm_data *data) {
 		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
 		if (!pill_dropped) return STATE_DROPF; // If no pill, indicate failure
 	}
-	if (data->pill_slot >= PILL_SLOTS-1) return STATE_UNCALIB;
+
+	if (data->pill_slot >= PILL_SLOTS-1) {
+	// Dispensed all pills, return to UNCALIB
+		fprintf(stdout, "[OPER] All slots used, moving to UNCALIB\n");
+		return STATE_UNCALIB;
+	}
 
 	return STATE_OPER;
 }
@@ -189,8 +198,9 @@ static sm_state_t state_dropf(sm_data *data) {
 	uint8_t blink_count_target = 5;
 	uint8_t blink_count = 0;
 
+	fprintf(stderr, "[DROPF] Pill drop not detected!\n");
 	while (blink_count != blink_count_target * 2) {
-		if (blink_leds(data)) blink_count++;
+		if (blink_leds_err(data)) blink_count++;
 	}
 	return STATE_OPER;
 }

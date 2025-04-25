@@ -30,7 +30,7 @@
 
 #define PILL_SLOTS 8							// Slots in turning wheel
 #define PILL_DROP_INTERVAL_US (15 * 1000000)	// Dispense interval (30s)
-#define PILL_DROP_TIMEOUT_US (2 * 1000000 / 10)	// Expected pill drop window (200ms)
+#define PILL_DROP_TIMEOUT_US (9 * 1000000 / 100)// Expected pill drop window (90ms)
 #define OPTICAL_ADC 2							// Optical fork ADC number
 #define OPTICAL_THRESHOLD 512					// Optical fork detection threshold
 
@@ -40,7 +40,7 @@
 #define STEPPER_OFFSET_STEPS ( (STEPPER_EXPECTED_STEPS/PILL_SLOTS) / 4)	// Magical '4' from real world tolerance
 
 #define SW_DEBOUNCE_MS 50
-#define LED_BLINK_SPEED_US (15 * 1000000 / 10)
+#define LED_BLINK_SPEED_US (750 * 1000000 / 1000) // 750ms
 
 
 // Initialisation functions
@@ -53,6 +53,7 @@ void init_piezo(void);
 // Other utilities
 bool sw_press(uint pin);
 bool blink_leds(sm_data *data);
+bool blink_leds_err(sm_data *data);
 void run_stepper(int delta, sm_data *data);
 
 #endif

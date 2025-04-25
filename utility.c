@@ -74,6 +74,19 @@ bool blink_leds(sm_data *data) {
 	return false;
 }
 
+bool blink_leds_err(sm_data *data) {
+// Toggle leds on/off depending on their current state and last toggle time
+	if (time_us_32() - data->led_last_trigger > LED_BLINK_SPEED_US / 2) {
+		data->led_last_trigger = time_us_32();
+		bool led_next_state = !gpio_get(PIN_LED1);
+		gpio_put(PIN_LED1, led_next_state);
+		gpio_put(PIN_LED2, led_next_state);
+		gpio_put(PIN_LED3, led_next_state);
+		return true;
+	}
+	return false;
+}
+
 void run_stepper(int delta, sm_data *data) {
 // Step the stepper motor (relative to current stepper_index) by delta
 	int8_t incr = 0;
