@@ -34,6 +34,7 @@ add_compile_options(-Wall
 add_executable(${PROJECT_NAME} 
     main.c
 	statemachine.c
+	utility.c
 )
 
 # Create map/bin/hex/uf2 files

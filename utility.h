@@ -1,0 +1,59 @@
+// PILLDISPENSERC
+// utility.h
+#ifndef UTILITY_H // Include guard (begin)
+#define UTILITY_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include "pico/stdlib.h"
+#include "statemachine.h"
+
+#define PIN_SW1 7
+#define PIN_SW2 8
+#define PIN_SW3 9
+#define PIN_LED1 20
+#define PIN_LED2 21
+#define PIN_LED3 22
+#define PIN_STEPPER1 2
+#define PIN_STEPPER2 3
+#define PIN_STEPPER3 6
+#define PIN_STEPPER4 13
+#define PIN_PIEZO 27		// ADC_1 port
+#define PIN_OPTOFORK 28		// ADC_1 port
+#define PIN_UART_TX 4		// UART1 port
+#define PIN_UART_RX 5		// UART1 port
+#define PIN_I2C_SDA 14		// I2C1 port
+#define PIN_I2C_SCL 15		// I2C1 port
+
+#define I2C_NMBR i2c1
+#define I2C_BAUDRATE_HZ (100 * 1000)	// 100kHz
+
+#define PILL_SLOTS 8							// Slots in turning wheel
+#define PILL_DROP_INTERVAL_US (15 * 1000000)	// Dispense interval (30s)
+#define PILL_DROP_TIMEOUT_US (2 * 1000000 / 10)	// Expected pill drop window (200ms)
+#define OPTICAL_ADC 2							// Optical fork ADC number
+#define OPTICAL_THRESHOLD 512					// Optical fork detection threshold
+
+#define STEPPER_EXPECTED_STEPS 4096										// Expected total steps per revolution
+#define STEPPER_INDEX_COUNT 8											// Steps in one logical revolution
+#define STEPPER_COIL_US 1250											// Coil ON duration (microsecond)
+#define STEPPER_OFFSET_STEPS ( (STEPPER_EXPECTED_STEPS/PILL_SLOTS) / 4)	// Magical '4' from real world tolerance
+
+#define SW_DEBOUNCE_MS 50
+#define LED_BLINK_SPEED_US (15 * 1000000 / 10)
+
+
+// Initialisation functions
+void init_sw(void);
+void init_led(void);
+void init_stepper(void);
+void init_optofork(void);
+void init_piezo(void);
+
+// Other utilities
+bool sw_press(uint pin);
+bool blink_leds(sm_data *data);
+void run_stepper(int delta, sm_data *data);
+
+#endif
+
