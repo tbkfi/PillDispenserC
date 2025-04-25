@@ -89,7 +89,6 @@ static sm_state_t state_uncalib(sm_data *data) {
 		fprintf(stdout, "[UNCALIB] Moving to CALIB\n");
 		return STATE_CALIB;
 	}
-	
 	return STATE_UNCALIB;
 }
 
@@ -204,4 +203,3 @@ static sm_state_t state_dropf(sm_data *data) {
 	}
 	return STATE_OPER;
 }
-

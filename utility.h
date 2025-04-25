@@ -28,15 +28,15 @@
 #define I2C_NMBR i2c1
 #define I2C_BAUDRATE_HZ (100 * 1000)	// 100kHz
 
-#define PILL_SLOTS 8							// Slots in turning wheel
-#define PILL_DROP_INTERVAL_US (15 * 1000000)	// Dispense interval (30s)
-#define PILL_DROP_TIMEOUT_US (9 * 1000000 / 100)// Expected pill drop window (90ms)
-#define OPTICAL_ADC 2							// Optical fork ADC number
-#define OPTICAL_THRESHOLD 512					// Optical fork detection threshold
+#define PILL_SLOTS 8					// Slots in turning wheel
+#define PILL_DROP_INTERVAL_US (15 * 1000000)		// Dispense interval (30s)
+#define PILL_DROP_TIMEOUT_US (9 * 1000000 / 100)	// Expected pill drop window (90ms)
+#define OPTICAL_ADC 2					// Optical fork ADC number
+#define OPTICAL_THRESHOLD 512				// Optical fork detection threshold
 
-#define STEPPER_EXPECTED_STEPS 4096										// Expected total steps per revolution
-#define STEPPER_INDEX_COUNT 8											// Steps in one logical revolution
-#define STEPPER_COIL_US 1250											// Coil ON duration (microsecond)
+#define STEPPER_EXPECTED_STEPS 4096					// Expected total steps per revolution
+#define STEPPER_INDEX_COUNT 8						// Steps in one logical revolution
+#define STEPPER_COIL_US 1250						// Coil ON duration (microsecond)
 #define STEPPER_OFFSET_STEPS ( (STEPPER_EXPECTED_STEPS/PILL_SLOTS) / 4)	// Magical '4' from real world tolerance
 
 #define SW_DEBOUNCE_MS 50

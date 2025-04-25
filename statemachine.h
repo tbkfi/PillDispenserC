@@ -7,27 +7,27 @@
 #include <stdbool.h>
 
 typedef enum {
-	STATE_INIT,		// Device & Component initialisation
+	STATE_INIT,	// Device & Component initialisation
 	STATE_UNCALIB,	// Device is waiting for calib to begin
 	STATE_CALIBF,	// Device calibration failed, informing user
 	STATE_CALIB,	// Device is currently calibrating
 	STATE_READY,	// Device is waiting for signal to start operating
-	STATE_OPER,		// Device is dispensing pills
+	STATE_OPER,	// Device is dispensing pills
 	STATE_DROPF,	// Dropping pill failed
 } sm_state_t;
 
 typedef struct {
-	sm_state_t state;				// Current state
-	uint8_t stepper_index;			// Current gear index (0-7)
-	uint16_t rev_step_total;		// Number of total steps in revolution
-	uint16_t rev_step_current;		// Number of steps along current revolution
-	uint8_t pill_slot;				// Current pill slot position
-	uint32_t time_prev_pill;		// When was previous pill dispensed
-	uint32_t led_last_trigger;		// When were leds last triggered?
+	sm_state_t state;		// Current state
+	uint8_t stepper_index;		// Current gear index (0-7)
+	uint16_t rev_step_total;	// Number of total steps in revolution
+	uint16_t rev_step_current;	// Number of steps along current revolution
+	uint8_t pill_slot;		// Current pill slot position
+	uint32_t time_prev_pill;	// When was previous pill dispensed
+	uint32_t led_last_trigger;	// When were leds last triggered?
 } sm_data;
 
 // External functions
-void init_statemachine(sm_data *data); 
+void init_statemachine(sm_data *data);
 void run_statemachine(sm_data *data);
 
 // Internal functions
@@ -39,5 +39,4 @@ static sm_state_t state_ready(sm_data *data);
 static sm_state_t state_oper(sm_data *data);
 static sm_state_t state_dropf(sm_data *data);
 
-#endif 
-
+#endif
