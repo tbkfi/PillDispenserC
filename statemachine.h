@@ -18,12 +18,14 @@ typedef enum {
 
 typedef struct {
 	sm_state_t state;		// Current state
+	uint32_t time_current;		// Current system uptime
 	uint8_t stepper_index;		// Current gear index (0-7)
-	uint16_t rev_step_total;	// Number of total steps in revolution
-	uint16_t rev_step_current;	// Number of steps along current revolution
+	uint16_t rev_step_total;	// Steps per rev.
+	uint16_t rev_step_current;	// Steps along rev.
 	uint8_t pill_slot;		// Current pill slot position
 	uint32_t time_prev_pill;	// When was previous pill dispensed
-	uint32_t led_last_trigger;	// When were leds last triggered?
+	uint32_t led_last_trigger;	// When were leds last triggered
+	bool network_joined;		// Is device joined to network
 } sm_data;
 
 // External functions
@@ -31,7 +33,7 @@ void init_statemachine(sm_data *data);
 void run_statemachine(sm_data *data);
 
 // Internal functions
-static sm_state_t state_init(void);
+static sm_state_t state_init(sm_data *data);
 static sm_state_t state_uncalib(sm_data *data);
 static sm_state_t state_calib(sm_data *data);
 static sm_state_t state_calibf(sm_data *data);
@@ -40,3 +42,4 @@ static sm_state_t state_oper(sm_data *data);
 static sm_state_t state_dropf(sm_data *data);
 
 #endif
+

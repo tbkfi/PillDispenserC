@@ -42,6 +42,20 @@
 #define SW_DEBOUNCE_MS 50
 #define LED_BLINK_SPEED_US (750 * 1000000 / 1000) // 750ms
 
+// UART0 -> Serial debugging
+// UART1 -> LoRa E5-HF module
+#define IUART_NUM 1
+#define IUART_TX_PIN 4
+#define IUART_RX_PIN 5
+#define IUART_BAUDRATE 9600
+#define LORA_TIMEOUT_MS 500
+#define LORA_TIMEOUT_US (LORA_TIMEOUT_MS * 1000)
+#define BUFFER_LEN 256
+
+#define NETJOIN_TIMEOUT_US (20 * 1000000)		// 20s
+#define MSG_TIMEOUT_US (30 * 1000000)			// 30s
+#define LORA_APPKEY "866199e0b8fc11fb6c9d06e2a505324b"	// topic: tbkdemo
+
 
 // Initialisation functions
 void init_sw(void);
@@ -50,11 +64,16 @@ void init_stepper(void);
 void init_optofork(void);
 void init_piezo(void);
 
-// Other utilities
+// General functions
 bool sw_press(uint pin);
 bool blink_leds(sm_data *data);
 bool blink_leds_err(sm_data *data);
 void run_stepper(int delta, sm_data *data);
+
+// LoRa
+bool lora_status(void);
+bool lora_connect_to_network(void);
+bool lora_send_msg(char *message);
 
 #endif
 

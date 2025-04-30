@@ -1,4 +1,4 @@
-// PillDispenserC
+// PILLDISPENSERC
 // main.c
 #include "statemachine.h"
 

@@ -2,19 +2,21 @@
 // utility.c
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
 #include "hardware/adc.h"
 
 #include "utility.h"
+#include "driver/iuart.h"
 
 
 void init_sw(void) {
 // Convenience for initialising SW buttons
-	gpio_init(PIN_SW1);	gpio_set_dir(PIN_SW1, GPIO_IN); gpio_pull_up(PIN_SW1);
-	gpio_init(PIN_SW2);	gpio_set_dir(PIN_SW2, GPIO_IN); gpio_pull_up(PIN_SW2);
-	gpio_init(PIN_SW3);	gpio_set_dir(PIN_SW3, GPIO_IN); gpio_pull_up(PIN_SW3);
+	gpio_init(PIN_SW1); gpio_set_dir(PIN_SW1, GPIO_IN); gpio_pull_up(PIN_SW1);
+	gpio_init(PIN_SW2); gpio_set_dir(PIN_SW2, GPIO_IN); gpio_pull_up(PIN_SW2);
+	gpio_init(PIN_SW3); gpio_set_dir(PIN_SW3, GPIO_IN); gpio_pull_up(PIN_SW3);
 }
 
 void init_led(void) {
@@ -117,5 +119,157 @@ void run_stepper(int delta, sm_data *data) {
 	// Shut coils off before exit
 	gpio_put(PIN_STEPPER1, 0); gpio_put(PIN_STEPPER2, 0);
 	gpio_put(PIN_STEPPER3, 0); gpio_put(PIN_STEPPER4, 0);
+}
+
+bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
+// Retrieve received data from LoRa to buffer, has timeout
+	uint32_t time_start = time_us_32();
+	uint16_t len = 0;
+	uint16_t len_total = 0;
+
+	while (time_us_32() - time_start < LORA_TIMEOUT_US) {
+	// Wait for response from LoRa
+		len = iuart_read(IUART_NUM, buffer + len_total, buffer_size - len_total - 1);
+		if (len > 0) {
+		// If received data
+			for (uint16_t i = len_total; i < len_total+len; i++) {
+			// Observe new segment for termination sequence ("\r\n")
+				if (buffer[i] == '\n' && buffer[i-1] == '\r') {
+					buffer[i-1] = '\0';
+					printf("[LORA_READ] Response (full): \"%s\"\n", buffer);
+					return true;
+				} 
+			}
+			len_total += len;
+		}
+	}
+	buffer[len_total] = '\0';
+
+	if (len_total > 0) printf("[LORA_READ] Response (partial): \"%s\"\n", buffer);
+
+	return false;
+}
+
+bool lora_status(void) {
+// Check if LoRa module is responsive (5 attempts w/ timeouts)
+	uint8_t buffer[BUFFER_LEN];
+	
+	for (uint8_t i = 0; i < 5; i++) {
+		iuart_send(IUART_NUM, "AT\r\n");
+		lora_read_timeout(buffer, sizeof(buffer));
+
+		if (strstr((char*)buffer, "OK")) {
+			printf("[LORA_AT] SUCCESS!\n");
+			return true;
+		}
+	}
+
+	fprintf(stderr, "[LORA_AT] NO RESPONSE!\n");
+	return false;
+}
+
+bool lora_send_msg(char *message) {
+// Send MSG using LoRa module
+	uint8_t buffer[BUFFER_LEN];
+	char data[BUFFER_LEN];
+	snprintf(data, sizeof(data), "AT+MSG=\"%s\"\r\n", message);
+	
+	if (!lora_status()) return false;
+
+	// Send MSG, and wait for success message
+	uint32_t time_start = time_us_32();
+	iuart_send(IUART_NUM, data);
+
+	while (time_us_32() - time_start < MSG_TIMEOUT_US) {
+	// Sending MSG can take a long time
+		if (lora_read_timeout(buffer, sizeof(buffer))) {
+			if (strstr((char*)buffer, "RXWIN")) {
+				printf("[LORA_MSG] SENT!\n");
+				return true;
+			}
+			if (strstr((char*)buffer, "Please join network")) {
+				fprintf(stderr, "[LORA_MSG] Not joined to network!\n");
+				return false;
+			}
+		}
+		sleep_ms(100);
+	}
+	fprintf(stderr, "[LORA_MSG] NO CONFIRMATION!\n");
+	return false;
+}
+
+bool lora_connect_to_network(void) {
+// Connect LoRa to network
+	uint8_t buffer[BUFFER_LEN];
+	
+	if (!lora_status()) return false;
+
+	// NETORK MODE
+	iuart_send(IUART_NUM, "AT+MODE=LWOTAA\r\n");
+	lora_read_timeout(buffer, sizeof(buffer));
+	if (!strstr((char*)buffer, "LWOTAA")) {
+		fprintf(stderr, "[LORA_JOIN] NWMODE: FAIL\n");
+		return false;
+	} else { printf("[LORA_JOIN] NWMODE: OK\n"); }
+
+	// APPKEY
+	char appkey[BUFFER_LEN];
+	snprintf(appkey, sizeof(appkey), "AT+KEY=APPKEY,\"%s\"\r\n", LORA_APPKEY);
+
+	iuart_send(IUART_NUM, appkey);
+	lora_read_timeout(buffer, sizeof(buffer));
+	if (!strstr((char*)buffer, "APPKEY")) {
+		fprintf(stderr, "[LORA_JOIN] APPKEY: FAIL\n");
+		return false;
+	} else { printf("[LORA_JOIN] APPKEY: OK\n"); }
+
+	// OPMODE
+	iuart_send(IUART_NUM, "AT+CLASS=A\r\n");
+	lora_read_timeout(buffer, sizeof(buffer));
+	if (!strstr((char*)buffer, "+CLASS: A")) {
+		fprintf(stderr, "[LORA_JOIN] OPMODE: FAIL\n");
+		return false;
+	} else { printf("[LORA_JOIN] OPMODE: OK\n"); }
+
+	// PORT
+	iuart_send(IUART_NUM, "AT+PORT=8\r\n");
+	lora_read_timeout(buffer, sizeof(buffer));
+	if (!strstr((char*)buffer, "+PORT: 8")) {
+		fprintf(stderr, "[LORA_JOIN] PORT: FAIL\n");
+		return false;
+	} else { printf("[LORA_JOIN] PORT: OK\n"); }
+
+	// JOIN
+	// 1. +JOIN: Start		process start
+	// 2. +JOIN: NORMAL		join method
+	// 3. +JOIN: Network joined	join process complete
+	// 4. +JOIN: NetID [...]	info on netid and dev_addr
+	// 5. +JOIN: Done		process complete
+	uint32_t time_start = time_us_32();
+	bool joined = false;
+	iuart_send(IUART_NUM, "AT+JOIN\r\n");
+	while (!joined && time_us_32() - time_start < NETJOIN_TIMEOUT_US) {
+		if (lora_read_timeout(buffer, sizeof(buffer))) {
+			if (strstr((char*)buffer, "Network joined")) {
+				joined = true;
+			}
+			if (strstr((char*)buffer, "Join failed")) {
+				fprintf(stderr, "[LORA_JOIN] Failed to join!\n");
+				return false;
+			}
+		}
+		printf("[LORA_JOIN] Waiting for join to complete...\n");
+		sleep_ms(100);
+	}
+
+	if (!joined) {
+		fprintf(stderr, "[LORA_JOIN] Failed to join!\n");
+		return false;
+	}
+	
+	// Send a short notice that device joined
+	char message[] = "Device has joined the network!";
+	lora_send_msg(message);
+	return true;
 }
 

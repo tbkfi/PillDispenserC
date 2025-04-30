@@ -12,6 +12,9 @@
 
 #include "statemachine.h"
 #include "utility.h"
+#include "driver/iuart.h"
+#include "driver/i2c.h"
+
 
 static bool pill_dropped = false;
 
@@ -37,7 +40,7 @@ void run_statemachine(sm_data *data) {
 // Run the statemachine
 	switch (data->state) {
 		case STATE_INIT:
-			data->state = state_init();
+			data->state = state_init(data);
 			break;
 		case STATE_UNCALIB:
 			data->state = state_uncalib(data);
@@ -60,7 +63,7 @@ void run_statemachine(sm_data *data) {
 	}
 }
 
-static sm_state_t state_init(void) {
+static sm_state_t state_init(sm_data *data) {
 // Initialise device and components
 	stdio_init_all();
 	fprintf(stdout, "\n<BOOT (PILLDISPENSER)>\n");
@@ -77,7 +80,18 @@ static sm_state_t state_init(void) {
 	init_piezo();
 	init_optofork();
 
+	// UART & I2C
+    	iuart_setup(IUART_NUM, IUART_TX_PIN, IUART_RX_PIN, IUART_BAUDRATE);
+	init_i2c();
+
+	// Persistent data (EEPROM)
 	fprintf(stdout, "[INIT] No previous data found, moving to UNCALIB!\n");
+
+	// Attempt to join LoRaWAN network
+	if (lora_connect_to_network()) data->network_joined = true;
+	else fprintf(stderr, "[INIT] Failed to join network");
+
+	if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED\n");
 	return STATE_UNCALIB;
 }
 
@@ -87,6 +101,8 @@ static sm_state_t state_uncalib(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[UNCALIB] Moving to CALIB\n");
+
+		if (data->network_joined) lora_send_msg("State changing to CALIBRATING");
 		return STATE_CALIB;
 	}
 	return STATE_UNCALIB;
@@ -98,6 +114,8 @@ static sm_state_t state_calibf(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[CALIBF] Acknowledged, moving to UNCALIB!\n");
+
+		if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED\n");
 		return STATE_UNCALIB;
 	}
 	return STATE_CALIBF;
@@ -145,6 +163,8 @@ static sm_state_t state_calib(sm_data *data) {
 	data->pill_slot = 0;
 
 	fprintf(stdout, "[CALIB] Calibration complete, moving to READY!\n");
+
+	if (data->network_joined) lora_send_msg("State changing to READY\n");
 	return STATE_READY;
 }
 
@@ -155,6 +175,8 @@ static sm_state_t state_ready(sm_data *data) {
 	if (sw_press(PIN_SW2)) {
 		data->time_prev_pill = time_us_32();
 		fprintf(stdout, "[READY] Moving to OPER!\n");
+
+		if (data->network_joined) lora_send_msg("State changing to OPER\n");
 		return STATE_OPER;
 	}
 	return STATE_READY;
@@ -180,11 +202,21 @@ static sm_state_t state_oper(sm_data *data) {
 		// Wait for pill/timeout, afterwards disable IRQ
 		while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
 		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
-		if (!pill_dropped) return STATE_DROPF; // If no pill, indicate failure
+		if (!pill_dropped) {
+		// If no pill, indicate failure
+			if (data->network_joined) lora_send_msg("Pill dispension failed\n");
+			return STATE_DROPF;
+		}
+	}
+
+	if (pill_dropped) {
+		if (data->network_joined) lora_send_msg("Pill dispension failed\n");
+		fprintf(stdout, "[OPER] Pill drop detected!\n");
 	}
 
 	if (data->pill_slot >= PILL_SLOTS-1) {
 	// Dispensed all pills, return to UNCALIB
+		if (data->network_joined) lora_send_msg("All pills dispensed, returning to UNCALIBRATED\n");
 		fprintf(stdout, "[OPER] All slots used, moving to UNCALIB\n");
 		return STATE_UNCALIB;
 	}
@@ -203,3 +235,4 @@ static sm_state_t state_dropf(sm_data *data) {
 	}
 	return STATE_OPER;
 }
+
