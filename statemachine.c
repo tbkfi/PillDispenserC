@@ -7,7 +7,6 @@
 
 #include "pico/stdlib.h"
 #include "hardware/gpio.h"
-#include "hardware/pwm.h"
 #include "hardware/adc.h"
 
 #include "statemachine.h"
@@ -27,6 +26,7 @@ static void handler_piezo(uint gpio, uint32_t event_mask) {
 
 void init_statemachine(sm_data *data) {
 // Set default values for statemachine
+	data->magic = SM_MAGIC;
 	data->state = STATE_INIT;
 	data->stepper_index = 0;
 	data->rev_step_total = 0;
@@ -34,6 +34,8 @@ void init_statemachine(sm_data *data) {
 	data->pill_slot = 0;
 	data->time_prev_pill = 0;
 	data->led_last_trigger = 0;
+	data->network_joined = false;
+	data->turning = false;
 }
 
 void run_statemachine(sm_data *data) {
@@ -70,7 +72,8 @@ static sm_state_t state_init(sm_data *data) {
 
 	init_led();
 	init_sw();
-	// SW
+	
+	// Button
 	gpio_init(PIN_SW2);
 	gpio_set_dir(PIN_SW2, GPIO_IN);
 	gpio_pull_up(PIN_SW2);
@@ -83,13 +86,37 @@ static sm_state_t state_init(sm_data *data) {
 	// UART & I2C
     	iuart_setup(IUART_NUM, IUART_TX_PIN, IUART_RX_PIN, IUART_BAUDRATE);
 	init_i2c();
-
-	// Persistent data (EEPROM)
-	fprintf(stdout, "[INIT] No previous data found, moving to UNCALIB!\n");
-
+	
 	// Attempt to join LoRaWAN network
 	if (lora_connect_to_network()) data->network_joined = true;
-	else fprintf(stderr, "[INIT] Failed to join network");
+
+	// Attempt to recover state from EEPROM
+	if (smdata_load(data)) {
+		print_sm_data(data);
+		if (data->turning) {
+			fprintf(stdout, "[INIT] Dev reset during turn!\n");
+
+			// 1. Find start
+			for (int i = 0; i < data->rev_step_total; i++ ) {
+				run_stepper(-1, data);
+				if (adc_read() < OPTICAL_THRESHOLD) break;
+			}
+			sleep_ms(100);
+
+			// 2. Return to proper slot
+			for (int i = 0; i < (data->pill_slot * data->rev_step_total) / PILL_SLOTS; i++) {
+				run_stepper(1, data);
+			}
+			sleep_ms(100);
+
+			// 3. Apply offset
+			for (int i = 0; i < STEPPER_OFFSET_STEPS; i++) {
+				run_stepper(-1, data);
+			}
+			sleep_ms(100);
+		}
+		return data->state;
+	}
 
 	if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED\n");
 	return STATE_UNCALIB;
@@ -101,8 +128,8 @@ static sm_state_t state_uncalib(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[UNCALIB] Moving to CALIB\n");
-
 		if (data->network_joined) lora_send_msg("State changing to CALIBRATING");
+
 		return STATE_CALIB;
 	}
 	return STATE_UNCALIB;
@@ -114,8 +141,8 @@ static sm_state_t state_calibf(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[CALIBF] Acknowledged, moving to UNCALIB!\n");
-
 		if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED\n");
+
 		return STATE_UNCALIB;
 	}
 	return STATE_CALIBF;
@@ -123,34 +150,44 @@ static sm_state_t state_calibf(sm_data *data) {
 
 static sm_state_t state_calib(sm_data *data) {
 // Find HEAD, Count steps per revolution, Leave at HEAD
+	bool opto_low = adc_read() < OPTICAL_THRESHOLD;
 	bool head_found = false;
 	uint8_t rev_count = 3;
 	uint16_t total = 0;
 
+
 	fprintf(stdout, "[CALIB] Attempting to reset HEAD\n");
+
 	for (int i = 0; i < STEPPER_EXPECTED_STEPS * rev_count; i++) {
 		run_stepper(1, data);
 		blink_leds(data);
-		if (adc_read() < OPTICAL_THRESHOLD && i > STEPPER_EXPECTED_STEPS / PILL_SLOTS / 2) {
+
+		if (adc_read() < OPTICAL_THRESHOLD && !opto_low) {
 			head_found = true;
 			break;
 		}
+		opto_low = adc_read() < OPTICAL_THRESHOLD;
 	}
 	if (!head_found) {
 		fprintf(stderr, "[CALIB] Failed to find HEAD, moving to CALIBF!\n");
 		return STATE_CALIBF;
 	}
 
+
 	fprintf(stdout, "[CALIB] Counting steps in revolution\n");
+	opto_low = adc_read() < OPTICAL_THRESHOLD;
 	for (int i = 0; i < rev_count; i++) {
 		for (int j = 0; j < STEPPER_EXPECTED_STEPS * 2; j++) {
 			run_stepper(1, data);
 			blink_leds(data);
 			total++;
-			if (adc_read() < OPTICAL_THRESHOLD && j > STEPPER_EXPECTED_STEPS / PILL_SLOTS) {
+
+			if (adc_read() < OPTICAL_THRESHOLD && !opto_low) {
 				fprintf(stdout, "[CALIB] Calibration round %d/%u COMPLETE with %u steps\n", i+1, rev_count, j+1);
+				opto_low = adc_read() < OPTICAL_THRESHOLD;
 				break;
 			}
+			opto_low = adc_read() < OPTICAL_THRESHOLD;
 		}
 	}
 	data->rev_step_total = total / rev_count;
@@ -163,8 +200,8 @@ static sm_state_t state_calib(sm_data *data) {
 	data->pill_slot = 0;
 
 	fprintf(stdout, "[CALIB] Calibration complete, moving to READY!\n");
-
 	if (data->network_joined) lora_send_msg("State changing to READY\n");
+
 	return STATE_READY;
 }
 
@@ -174,9 +211,11 @@ static sm_state_t state_ready(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		data->time_prev_pill = time_us_32();
-		fprintf(stdout, "[READY] Moving to OPER!\n");
 
+		fprintf(stdout, "[READY] Moving to OPER!\n");
 		if (data->network_joined) lora_send_msg("State changing to OPER\n");
+
+		smdata_save(data);
 		return STATE_OPER;
 	}
 	return STATE_READY;
@@ -186,38 +225,58 @@ static sm_state_t state_oper(sm_data *data) {
 // Device is dispensing pills
 	pill_dropped = false;
 	uint32_t time_elapsed = time_us_32() - data->time_prev_pill;
-
 	gpio_put(PIN_LED1, 1); gpio_put(PIN_LED2, 1); gpio_put(PIN_LED3, 1);
+	
 	//printf("[STATE_OPER] T_DELTA: %u (slot %u)\n", time_elapsed, data->pill_slot);
 
+
 	if (time_elapsed >= PILL_DROP_INTERVAL_US) {
-	// Dispense pill (drive 1 slot) after enough time has passed, and enable piezo irq
-		fprintf(stdout, "[OPER] Dispensing pill from slot %u/%u)\n", data->pill_slot+1, PILL_SLOTS-1);
-		gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, handler_piezo);
+	// Dispense pill (drive 1 slot) after enough time has passed,
+	// and enable piezo irq for the duration
+		fprintf(stdout, "[OPER] Dispensing pill from slot %u/%u)\n",
+			data->pill_slot+1, PILL_SLOTS-1);
+		gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL,
+						   true, handler_piezo);
 
-		for (uint16_t i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) { run_stepper(1, data); }
+		// Pre-turn save
 		data->time_prev_pill = time_us_32();
-		data->pill_slot++;
+		data->turning = true;
+		smdata_save(data);
 
-		// Wait for pill/timeout, afterwards disable IRQ
+		// Turn the wheel
+		for (uint16_t i = 0; i < (data->rev_step_total / PILL_SLOTS); i++) {
+			run_stepper(1, data);
+		}
+
+		// Post-turn save
+		data->pill_slot++;
+		data->turning = false;
+		smdata_save(data);
+
+
+		// Pill drop window and verification
 		while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
 		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
+
 		if (!pill_dropped) {
-		// If no pill, indicate failure
 			if (data->network_joined) lora_send_msg("Pill dispension failed\n");
 			return STATE_DROPF;
 		}
 	}
 
 	if (pill_dropped) {
-		if (data->network_joined) lora_send_msg("Pill dispension failed\n");
+		if (data->network_joined) lora_send_msg("Pill dispensed!\n");
 		fprintf(stdout, "[OPER] Pill drop detected!\n");
 	}
 
 	if (data->pill_slot >= PILL_SLOTS-1) {
 	// Dispensed all pills, return to UNCALIB
-		if (data->network_joined) lora_send_msg("All pills dispensed, returning to UNCALIBRATED\n");
+
+		eeprom_write(SM_ADDR,0x00,1); // Nuke the Magic byte
+
+		if (data->network_joined) lora_send_msg("All slots dispensed, returning to UNCALIBRATED\n");
 		fprintf(stdout, "[OPER] All slots used, moving to UNCALIB\n");
+
 		return STATE_UNCALIB;
 	}
 

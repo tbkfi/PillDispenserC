@@ -45,7 +45,7 @@ void init_optofork(void) {
 void init_piezo(void) {
 // Convenience for initialising Piezo sensor with IRQ
 // IRQ should not always be on to avoid false positives during use!
-// e.g.: < gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, callback); >
+// e.g.: gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL, true, callback);
 	gpio_init(PIN_PIEZO);
 	gpio_pull_up(PIN_PIEZO);
 	gpio_set_dir(PIN_PIEZO, GPIO_IN);
@@ -120,6 +120,35 @@ void run_stepper(int delta, sm_data *data) {
 	gpio_put(PIN_STEPPER1, 0); gpio_put(PIN_STEPPER2, 0);
 	gpio_put(PIN_STEPPER3, 0); gpio_put(PIN_STEPPER4, 0);
 }
+
+void print_sm_data(sm_data *data) {
+// Print statemachine data to stdout
+    printf(
+        "\n[SM_INFO]\n"
+        "Magic byte       : 0x%02X\n"
+        "State            : %d\n"
+        "Uptime           : %lu\n"
+        "Stepper Index    : %u\n"
+        "Steps in Rev     : %u\n"
+        "Step Position    : %u\n"
+        "Pill Slot        : %u\n"
+        "Last Pill Time   : %lu\n"
+        "Last LED Trigger : %lu\n"
+        "Network Joined   : %s\n",
+        data->magic,
+        data->state,
+        (unsigned long)data->time_current,
+        data->stepper_index,
+        data->rev_step_total,
+        data->rev_step_current,
+        data->pill_slot,
+        (unsigned long)data->time_prev_pill,
+        (unsigned long)data->led_last_trigger,
+        data->network_joined ? "Yes" : "No"
+    );
+    putchar('\n');
+}
+
 
 bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
 // Retrieve received data from LoRa to buffer, has timeout
@@ -259,7 +288,7 @@ bool lora_connect_to_network(void) {
 			}
 		}
 		printf("[LORA_JOIN] Waiting for join to complete...\n");
-		sleep_ms(100);
+		sleep_ms(200);
 	}
 
 	if (!joined) {
@@ -271,5 +300,29 @@ bool lora_connect_to_network(void) {
 	char message[] = "Device has joined the network!";
 	lora_send_msg(message);
 	return true;
+}
+
+
+uint16_t crc16(const uint8_t *pData, size_t len) {
+// Calculate and return CRC16 for buffer contents, from lab5 instructions
+	uint8_t x;
+	uint16_t crc = 0xFFFF;
+	while (len--) {
+		x = crc >> 8 ^ *pData++;
+		x ^= x >> 4;
+		crc = (crc << 8) ^ ((uint16_t) (x << 12)) ^ ((uint16_t) (x << 5)) ^ ((uint16_t) x);
+	}
+	return crc;
+}
+
+void print_raw_buffer(uint8_t *buffer, size_t len) {
+// Debugging print as HEX grouped by bytes, courtesy of ChatGPT
+	printf("==== Raw BUFFER Dump (%zu bytes) ====\n", len);
+	for (size_t i = 0; i < len; ++i) {
+		if (i % 8 == 0) printf("0x%04zx: ", i);
+		printf("%02X ", buffer[i]);
+		if (i % 8 == 7 || i == len - 1) putchar('\n');
+	}
+	printf("=====================================\n");
 }
 

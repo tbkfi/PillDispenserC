@@ -1,6 +1,6 @@
 // PILLDISPENSERC
 // utility.h
-#ifndef UTILITY_H // Include guard (begin)
+#ifndef UTILITY_H
 #define UTILITY_H
 
 #include <stdint.h>
@@ -18,8 +18,8 @@
 #define PIN_STEPPER2 3
 #define PIN_STEPPER3 6
 #define PIN_STEPPER4 13
-#define PIN_PIEZO 27		// ADC_1 port
-#define PIN_OPTOFORK 28		// ADC_1 port
+#define PIN_PIEZO 27		// ADC1 port
+#define PIN_OPTOFORK 28		// ADC1 port
 #define PIN_UART_TX 4		// UART1 port
 #define PIN_UART_RX 5		// UART1 port
 #define PIN_I2C_SDA 14		// I2C1 port
@@ -69,6 +69,10 @@ bool sw_press(uint pin);
 bool blink_leds(sm_data *data);
 bool blink_leds_err(sm_data *data);
 void run_stepper(int delta, sm_data *data);
+void print_sm_data(sm_data *data);
+
+uint16_t crc16(const uint8_t *pData, size_t len);
+void print_raw_buffer(uint8_t *buffer, size_t len);
 
 // LoRa
 bool lora_status(void);
