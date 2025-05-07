@@ -29,7 +29,7 @@
 #define I2C_BAUDRATE_HZ (100 * 1000)	// 100kHz
 
 #define PILL_SLOTS 8					// Slots in turning wheel
-#define PILL_DROP_INTERVAL_US (15 * 1000000)		// Dispense interval (30s)
+#define PILL_DROP_INTERVAL_US (30 * 1000000)		// Dispense interval (30s)
 #define PILL_DROP_TIMEOUT_US (9 * 1000000 / 100)	// Expected pill drop window (90ms)
 #define OPTICAL_ADC 2					// Optical fork ADC number
 #define OPTICAL_THRESHOLD 512				// Optical fork detection threshold
@@ -52,8 +52,8 @@
 #define LORA_TIMEOUT_US (LORA_TIMEOUT_MS * 1000)
 #define BUFFER_LEN 256
 
-#define NETJOIN_TIMEOUT_US (20 * 1000000)		// 20s
-#define MSG_TIMEOUT_US (30 * 1000000)			// 30s
+#define NETJOIN_TIMEOUT_US (30 * 1000000)		// Netjoin timeout
+#define MSG_TIMEOUT_US (15 * 1000000)			// MSG send timeout
 #define LORA_APPKEY "866199e0b8fc11fb6c9d06e2a505324b"	// topic: tbkdemo
 
 

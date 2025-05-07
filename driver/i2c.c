@@ -88,8 +88,8 @@ bool eeprom_write(uint16_t address, uint8_t *buffer, int count) {
 	memcpy(&data[2], buffer, count);
 
 	response = i2c_write_blocking(PORT, ADDRESS, data, 2+count, false);
-	if (response == 2+count) return true;
 	sleep_ms(WRITE_DELAY_MS);
+	if (response == 2+count) return true;
 	
 	printf("[EEPROM_WRITE] Write fail (%d)!\n", response);
 	return false;
@@ -107,7 +107,7 @@ bool smdata_save(sm_data *data) {
 	buffer[pos++] = data->state;
 	buffer[pos++] = data->stepper_index;
 	buffer[pos++] = data->pill_slot;
-	buffer[pos++] = data->network_joined;
+	//buffer[pos++] = data->network_joined;
 	buffer[pos++] = data->turning;
 
 	// 16bit data members
@@ -124,6 +124,13 @@ bool smdata_save(sm_data *data) {
 	pos = split_u16_to_8(crc, buffer, pos);
 
 	status = eeprom_write(SM_ADDR, buffer, pos);
+
+	// Debug print
+	//fprintf(stdout, "\n[SM_SAVE] DEBUG PRINTS\n");
+	//print_sm_data(data);
+	//print_raw_buffer(buffer, pos);
+	//putchar('\n');
+
 	if (!status) fprintf(stderr, "[SM_SAVE] Failed saving data!\n");
 	else fprintf(stdout, "[SM_SAVE] Saved data!\n");
 
@@ -165,7 +172,7 @@ bool smdata_load(sm_data *data) {
 	data->state		= (sm_state_t)	buffer[pos++];
 	data->stepper_index	= (uint8_t)	buffer[pos++];
 	data->pill_slot		= (uint8_t)	buffer[pos++];
-	data->network_joined	= (bool)	buffer[pos++];
+	//data->network_joined	= (bool)	buffer[pos++];
 	data->turning		= (bool)	buffer[pos++];
 
 	// 16bit data members
@@ -177,6 +184,9 @@ bool smdata_load(sm_data *data) {
 	data->time_prev_pill = merge_u32_from_8(buffer, &pos);
 	data->led_last_trigger = merge_u32_from_8(buffer, &pos);
 
+
+	// Failsafe
+	if (data->pill_slot > PILL_SLOTS-1) data->state = STATE_UNCALIB;
 
 	fprintf(stdout, "[SM_LOAD] Restored state from EEPROM\n");
 	return true;

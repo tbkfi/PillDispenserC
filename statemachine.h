@@ -8,7 +8,7 @@
 
 #define SM_MAGIC 0x4F		// magic byte value
 #define SM_ADDR	 (15*64)	// memory address of sm_data (pagenr * pagesize)
-#define SM_DLEN	 (22+2)		// bytelength of sm_data + crc16
+#define SM_DLEN	 (21+2)		// bytelength of sm_data + crc16
 
 
 typedef enum {

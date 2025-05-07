@@ -165,6 +165,8 @@ bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
 			// Observe new segment for termination sequence ("\r\n")
 				if (buffer[i] == '\n' && buffer[i-1] == '\r') {
 					buffer[i-1] = '\0';
+
+					// Debug print
 					printf("[LORA_READ] Response (full): \"%s\"\n", buffer);
 					return true;
 				} 
@@ -174,6 +176,7 @@ bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
 	}
 	buffer[len_total] = '\0';
 
+	// Debug print
 	if (len_total > 0) printf("[LORA_READ] Response (partial): \"%s\"\n", buffer);
 
 	return false;
@@ -204,6 +207,7 @@ bool lora_send_msg(char *message) {
 	snprintf(data, sizeof(data), "AT+MSG=\"%s\"\r\n", message);
 	
 	if (!lora_status()) return false;
+	fprintf(stdout, "[LORA_MSG] Sending message...\n");
 
 	// Send MSG, and wait for success message
 	uint32_t time_start = time_us_32();
@@ -211,8 +215,10 @@ bool lora_send_msg(char *message) {
 
 	while (time_us_32() - time_start < MSG_TIMEOUT_US) {
 	// Sending MSG can take a long time
+		fprintf(stdout, "[LORA_MSG] Awaiting response...\n");
+
 		if (lora_read_timeout(buffer, sizeof(buffer))) {
-			if (strstr((char*)buffer, "RXWIN")) {
+			if (strstr((char*)buffer, "FPENDING") || strstr((char*)buffer, "Done")) {
 				printf("[LORA_MSG] SENT!\n");
 				return true;
 			}
@@ -221,7 +227,7 @@ bool lora_send_msg(char *message) {
 				return false;
 			}
 		}
-		sleep_ms(100);
+		sleep_ms(200);
 	}
 	fprintf(stderr, "[LORA_MSG] NO CONFIRMATION!\n");
 	return false;
