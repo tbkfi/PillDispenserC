@@ -45,7 +45,7 @@ Remote logging via a LoRaWAN link to a central server makes remote monitoring po
     - Update points: boot, dispension, dispenser empty, power-off during operation.
 
 ### Build Instructions
-The program is tested to be buildable as-is within CLion, or via CLI using the provided `build.sh` bash-script. Note that `CMakeLists.txt` expects to have pico-sdk available within the same directory as this projects root (`/../pico-sdk`). If this is an issue, you must modify the `CMakeLists.txt` to fit your needs.
+The program is tested to be buildable as-is within CLion, or via CLI using cmake. Note that `CMakeLists.txt` expects to have pico-sdk available within the same directory as this projects root (`/../pico-sdk`). If this is an issue, you must modify the `CMakeLists.txt` to fit your needs!
 
 ### Software Logic
 Working file for group members on flowcharts is [here](https://drive.google.com/file/d/1i0RLyp7xUHbSiGLMxyKmmjbEQw7UoNCl/view?usp=sharing).

@@ -167,7 +167,7 @@ bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
 					buffer[i-1] = '\0';
 
 					// Debug print
-					printf("[LORA_READ] Response (full): \"%s\"\n", buffer);
+					//printf("[LORA_READ] Response (full): \"%s\"\n", buffer);
 					return true;
 				} 
 			}
@@ -177,7 +177,7 @@ bool lora_read_timeout(uint8_t *buffer, size_t buffer_size) {
 	buffer[len_total] = '\0';
 
 	// Debug print
-	if (len_total > 0) printf("[LORA_READ] Response (partial): \"%s\"\n", buffer);
+	//if (len_total > 0) printf("[LORA_READ] Response (partial): \"%s\"\n", buffer);
 
 	return false;
 }
@@ -218,7 +218,7 @@ bool lora_send_msg(char *message) {
 		fprintf(stdout, "[LORA_MSG] Awaiting response...\n");
 
 		if (lora_read_timeout(buffer, sizeof(buffer))) {
-			if (strstr((char*)buffer, "FPENDING") || strstr((char*)buffer, "Done")) {
+			if (strstr((char*)buffer, "RXWIN") || strstr((char*)buffer, "Done")) {
 				printf("[LORA_MSG] SENT!\n");
 				return true;
 			}

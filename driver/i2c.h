@@ -9,7 +9,7 @@
 #define SCL_PIN 15
 #define BAUDRATE_HZ (100 * 1000)
 
-#define ADDRESS		0x50
+#define ADDRESS		0x50	// EEPROM dev address
 #define ADDRESS_TOTAL	0x8000	// Total memory addresses
 
 #define WRITE_DELAY_MS	5	// EEPROM write delay

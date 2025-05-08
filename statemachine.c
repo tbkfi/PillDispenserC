@@ -87,9 +87,17 @@ static sm_state_t state_init(sm_data *data) {
     	iuart_setup(IUART_NUM, IUART_TX_PIN, IUART_RX_PIN, IUART_BAUDRATE);
 	init_i2c();
 
-	// Attempt to join LoRaWAN network
+	// Attempt to join LoRaWAN network (3 attempts)
+	bool netjoin = false;
+	int netjoin_attempts = 3;
 	data->network_joined = false;
-	if (lora_connect_to_network()) data->network_joined = true;
+	for (int i = 0; i < netjoin_attempts && !netjoin; i++) {
+		fprintf(stdout, "[INIT] Netjoin attempt %d/%d ...\n", i, netjoin_attempts);
+		if (lora_connect_to_network()) {
+			data->network_joined = true;
+			netjoin = true;
+		}
+	}
 
 	// Attempt to recover state from EEPROM
 	if (smdata_load(data)) {
@@ -128,11 +136,11 @@ static sm_state_t state_init(sm_data *data) {
 			smdata_save(data); // Commit recalib to memory
 		}
 
-		if (data->network_joined) lora_send_msg("Restoring previous state!");
+		if (data->network_joined) lora_send_msg("INIT: RESTORED STATE");
 		return data->state;
 	}
 
-	if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED");
+	if (data->network_joined) lora_send_msg("INIT: COMPLETE");
 	return STATE_UNCALIB;
 }
 
@@ -142,7 +150,7 @@ static sm_state_t state_uncalib(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[UNCALIB] Moving to CALIB\n");
-		if (data->network_joined) lora_send_msg("State changing to CALIBRATING");
+		if (data->network_joined) lora_send_msg("STATE: CALIBRATING");
 
 		return STATE_CALIB;
 	}
@@ -155,7 +163,7 @@ static sm_state_t state_calibf(sm_data *data) {
 
 	if (sw_press(PIN_SW2)) {
 		fprintf(stdout, "[CALIBF] Acknowledged, moving to UNCALIB!\n");
-		if (data->network_joined) lora_send_msg("State changing to UNCALIBRATED");
+		if (data->network_joined) lora_send_msg("STATE: UNCALIBRATED");
 
 		return STATE_UNCALIB;
 	}
@@ -214,7 +222,7 @@ static sm_state_t state_calib(sm_data *data) {
 	data->pill_slot = 0;
 
 	fprintf(stdout, "[CALIB] Calibration complete, moving to READY!\n");
-	if (data->network_joined) lora_send_msg("State changing to READY");
+	if (data->network_joined) lora_send_msg("STATE: READY");
 
 	return STATE_READY;
 }
@@ -227,7 +235,7 @@ static sm_state_t state_ready(sm_data *data) {
 		data->time_prev_pill = time_us_32();
 
 		fprintf(stdout, "[READY] Moving to OPER!\n");
-		if (data->network_joined) lora_send_msg("State changing to OPER");
+		if (data->network_joined) lora_send_msg("STATE: OPER");
 
 		data->state = STATE_OPER;
 		smdata_save(data);
@@ -290,7 +298,7 @@ static sm_state_t state_oper(sm_data *data) {
 
 		eeprom_write(SM_ADDR,0x00,1); // Nuke the Magic byte
 
-		if (data->network_joined) lora_send_msg("All slots dispensed, returning to UNCALIBRATED");
+		if (data->network_joined) lora_send_msg("STATE: COMPLETE, RESETTING");
 		fprintf(stdout, "[OPER] All slots used, moving to UNCALIB\n");
 
 		return STATE_UNCALIB;

@@ -40,10 +40,10 @@ uint32_t merge_u32_from_8(uint8_t *src, int *pos) {
 // Merge four 8bit into uint32_t, while updating pos
     uint32_t dst = 0;
 
-    dst |= ( (uint16_t) src[*pos] << 24);
-    dst |= ( (uint16_t) src[*pos+1] << 16);
-    dst |= ( (uint16_t) src[*pos+2] << 8);
-    dst |= ( (uint16_t) src[*pos+3] << 0);
+    dst |= ( (uint32_t) src[*pos]   << 24);
+    dst |= ( (uint32_t) src[*pos+1] << 16);
+    dst |= ( (uint32_t) src[*pos+2] << 8);
+    dst |= ( (uint32_t) src[*pos+3] << 0);
     *pos += 4;
 
     return dst;
@@ -53,7 +53,7 @@ uint16_t merge_u16_from_8(uint8_t *src, int *pos) {
 // Merge two 8bit into uint16_t, while updating pos
     uint16_t dst = 0;
 
-    dst |= ( (uint16_t) src[*pos] << 8);
+    dst |= ( (uint16_t) src[*pos]   << 8);
     dst |= ( (uint16_t) src[*pos+1] << 0);
     *pos += 2;
 
@@ -89,6 +89,7 @@ bool eeprom_write(uint16_t address, uint8_t *buffer, int count) {
 
 	response = i2c_write_blocking(PORT, ADDRESS, data, 2+count, false);
 	sleep_ms(WRITE_DELAY_MS);
+
 	if (response == 2+count) return true;
 	
 	printf("[EEPROM_WRITE] Write fail (%d)!\n", response);
