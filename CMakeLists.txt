@@ -1,51 +1,47 @@
-# Set minimum required version of CMake
 cmake_minimum_required(VERSION 3.12)
-
-# Clangd paths for LSP
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-# GDB Debugging
 set(CMAKE_BUILD_TYPE Debug)
 add_compile_options(-O0 -g)
 
-# Set board type because we are building for PicoW
 set(PICO_BOARD pico_w)
 
 # Include build functions from Pico SDK
-#include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
-set(PICO_SDK_PATH "${CMAKE_CURRENT_LIST_DIR}/../pico-sdk" CACHE STRING "Path to the Pico SDK")
+set(PICO_SDK_PATH "${CMAKE_CURRENT_LIST_DIR}/../pico-sdk")
 include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 
-# Set name of project (as PROJECT_NAME) and C/C   standards
 project(pilldispenser C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
-# Creates a pico-sdk subdirectory in our project for the libraries
 pico_sdk_init()
 
-add_compile_options(-Wall
-        -Wno-format          # int != int32_t as far as the compiler is concerned because gcc has int32_t as long int
-        -Wno-unused-function # we have some for the docs that aren't called
-        -Wno-maybe-uninitialized
+add_compile_options(
+	-Wall
+	-Wno-format
+	-Wno-unused-function
+	-Wno-maybe-uninitialized
+)
+add_executable(
+	${PROJECT_NAME} 
+	main.c
+	statemachine.c
+	utility.c
+	driver/iuart.c
+	driver/i2c.c
 )
 
-# Tell CMake where to find the executable source file
-add_executable(${PROJECT_NAME} 
-    main.c
-)
-
-# Create map/bin/hex/uf2 files
+# Create map/bin/hex/uf2
 pico_add_extra_outputs(${PROJECT_NAME})
 
-# Link to pico_stdlib (gpio, time, etc. functions)
+# Link needed libs
 target_link_libraries(${PROJECT_NAME} 
-        pico_stdlib
-        hardware_gpio
-		hardware_uart
-		hardware_adc
-        hardware_pwm
-		pico_multicore
+	pico_stdlib
+	hardware_gpio
+	hardware_uart
+	hardware_adc
+	hardware_pwm
+	hardware_i2c
+	pico_multicore
 )
 
 # Disable usb output, enable uart output
