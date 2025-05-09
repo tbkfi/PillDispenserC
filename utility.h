@@ -52,8 +52,8 @@
 #define LORA_TIMEOUT_US (LORA_TIMEOUT_MS * 1000)
 #define BUFFER_LEN 256
 
-#define NETJOIN_TIMEOUT_US (30 * 1000000)		// Netjoin timeout
-#define MSG_TIMEOUT_US (15 * 1000000)			// MSG send timeout
+#define NETJOIN_TIMEOUT_US (20 * 1000000)		// Netjoin timeout
+#define MSG_TIMEOUT_US (10 * 1000000)			// MSG send timeout
 #define LORA_APPKEY "866199e0b8fc11fb6c9d06e2a505324b"	// topic: tbkdemo
 
 

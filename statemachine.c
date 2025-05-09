@@ -92,7 +92,7 @@ static sm_state_t state_init(sm_data *data) {
 	int netjoin_attempts = 3;
 	data->network_joined = false;
 	for (int i = 0; i < netjoin_attempts && !netjoin; i++) {
-		fprintf(stdout, "[INIT] Netjoin attempt %d/%d ...\n", i, netjoin_attempts);
+		fprintf(stdout, "[INIT] Netjoin attempt %d/%d ...\n", i+1, netjoin_attempts);
 		if (lora_connect_to_network()) {
 			data->network_joined = true;
 			netjoin = true;
