@@ -146,6 +146,11 @@ static sm_state_t state_init(sm_data *data) {
 				fprintf(stdout, "[OPER] Pill drop detected!\n");
 				pill_dropped = false;
 			}
+
+			// Refresh eeprom
+			data->pill_slot++;
+			data->turning = false;
+			smdata_save(data); // Commit recalib to memory
 		}
 
 		if (data->network_joined) lora_send_msg("INIT: RESTORED STATE");
