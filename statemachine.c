@@ -125,14 +125,16 @@ static sm_state_t state_init(sm_data *data) {
 				run_stepper(-1, data);
 			}
 
-			// 4. Finish dispensing interrupted (and detect)
+			// 4. Finish dispensing interrupted (and detect drop)
 			gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL,
 							   true, handler_piezo);
 
 			// 4.1 step slot
+			pill_dropped = false;
 			for (int i = 0; i < data->rev_step_total / PILL_SLOTS; i++) {
 				run_stepper(1, data);
 			}
+			data->time_prev_pill = time_us_32();
 
 			// 4.2 Wait for drop
 			while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
@@ -148,7 +150,7 @@ static sm_state_t state_init(sm_data *data) {
 			}
 
 			// Refresh eeprom
-			data->pill_slot++;
+			data->pill_slot += 1;
 			data->turning = false;
 			smdata_save(data); // Commit recalib to memory
 		}
