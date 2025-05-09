@@ -1,19 +1,15 @@
-#include <stdio.h>
-#include <stdbool.h>
-
-#include "pico/stdlib.h"
-#include "driver/uart.h"
-#include "driver/i2c.h"
+// PILLDISPENSERC
+// main.c
 #include "statemachine.h"
 
-
 int main(void) {
-    stdio_init_all();
-	fprintf(stdout, "\n<BOOT>\n");
+	sm_data sm;
+	init_statemachine(&sm);
 
-	while (true) {
-		printf("Running...\n");
-		sleep_ms(2000);
+	while (1) {
+		run_statemachine(&sm);
 	}
+
+	return 0;
 }
 
