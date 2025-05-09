@@ -125,15 +125,27 @@ static sm_state_t state_init(sm_data *data) {
 				run_stepper(-1, data);
 			}
 
-			// 4. Finish dispensing interrupted
+			// 4. Finish dispensing interrupted (and detect)
+			gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL,
+							   true, handler_piezo);
+
+			// 4.1 step slot
 			for (int i = 0; i < data->rev_step_total / PILL_SLOTS; i++) {
 				run_stepper(1, data);
 			}
-			sleep_ms(100);
 
-			data->pill_slot++;
-			data->turning = false;
-			smdata_save(data); // Commit recalib to memory
+			// 4.2 Wait for drop
+			while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
+			gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
+
+			// 4.3 Log drop/!drop
+			if (!pill_dropped) {
+				return STATE_DROPF;
+			} else  {
+				if (data->network_joined) lora_send_msg("PILL: OK!");
+				fprintf(stdout, "[OPER] Pill drop detected!\n");
+				pill_dropped = false;
+			}
 		}
 
 		if (data->network_joined) lora_send_msg("INIT: RESTORED STATE");
@@ -315,9 +327,9 @@ static sm_state_t state_dropf(sm_data *data) {
 	uint8_t blink_count_target = 5;
 	uint8_t blink_count = 0;
 
-	lora_send_msg("PILL: FAIL!");
-
 	fprintf(stderr, "[DROPF] Pill drop not detected!\n");
+	if (data->network_joined) lora_send_msg("PILL: FAIL!");
+
 	while (blink_count != blink_count_target * 2) {
 		if (blink_leds_err(data)) blink_count++;
 	}
