@@ -218,6 +218,7 @@ bool lora_send_msg(char *message) {
 		fprintf(stdout, "[LORA_MSG] Awaiting response...\n");
 
 		if (lora_read_timeout(buffer, sizeof(buffer))) {
+			// RXWIN is questionable, but still used here
 			if (strstr((char*)buffer, "RXWIN") || strstr((char*)buffer, "Done")) {
 				printf("[LORA_MSG] SENT!\n");
 				return true;

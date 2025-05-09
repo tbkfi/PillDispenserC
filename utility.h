@@ -30,7 +30,7 @@
 
 #define PILL_SLOTS 8					// Slots in turning wheel
 #define PILL_DROP_INTERVAL_US (30 * 1000000)		// Dispense interval (30s)
-#define PILL_DROP_TIMEOUT_US (9 * 1000000 / 100)	// Expected pill drop window (90ms)
+#define PILL_DROP_TIMEOUT_US (20 * 1000000 / 100)	// Expected pill drop window (~90ms)
 #define OPTICAL_ADC 2					// Optical fork ADC number
 #define OPTICAL_THRESHOLD 512				// Optical fork detection threshold
 

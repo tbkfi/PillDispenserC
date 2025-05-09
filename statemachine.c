@@ -137,14 +137,18 @@ static sm_state_t state_init(sm_data *data) {
 			data->time_prev_pill = time_us_32();
 
 			// 4.2 Wait for drop
-			while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
+			sleep_us(PILL_DROP_TIMEOUT_US);
 			gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
 
 			// 4.3 Log drop/!drop
 			if (!pill_dropped) {
 				return STATE_DROPF;
 			} else  {
-				if (data->network_joined) lora_send_msg("PILL: OK!");
+				if (data->network_joined) { 
+					char msg[32];
+					snprintf(msg, 32, "PILL(%lu): OK", data->pill_slot);
+					lora_send_msg(msg);
+				}
 				fprintf(stdout, "[OPER] Pill drop detected!\n");
 				pill_dropped = false;
 			}
@@ -280,6 +284,7 @@ static sm_state_t state_oper(sm_data *data) {
 	// and enable piezo irq for the duration
 		fprintf(stdout, "[OPER] Dispensing pill from slot (%u/%u)\n",
 			data->pill_slot+1, PILL_SLOTS-1);
+		fprintf(stdout, "[IRQ] PIEZO_ENABLED\n");
 		gpio_set_irq_enabled_with_callback(PIN_PIEZO, GPIO_IRQ_EDGE_FALL,
 						   true, handler_piezo);
 
@@ -300,15 +305,19 @@ static sm_state_t state_oper(sm_data *data) {
 
 
 		// Pill drop window and verification
-		while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
+		// old: while (!pill_dropped && time_us_32() - data->time_prev_pill < PILL_DROP_TIMEOUT_US);
+		sleep_us(PILL_DROP_TIMEOUT_US);
 		gpio_set_irq_enabled(PIN_PIEZO, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, false);
+		fprintf(stdout, "[IRQ] PIEZO_DISABLED\n]");
 
 		if (!pill_dropped) return STATE_DROPF;
 
 	}
 
 	if (pill_dropped) {
-		if (data->network_joined) lora_send_msg("PILL: OK!");
+		char msg[32];
+		snprintf(msg, 32, "PILL(%lu): OK", data->pill_slot);
+		if (data->network_joined) lora_send_msg(msg);
 		fprintf(stdout, "[OPER] Pill drop detected!\n");
 	}
 
@@ -334,8 +343,10 @@ static sm_state_t state_dropf(sm_data *data) {
 	uint8_t blink_count_target = 5;
 	uint8_t blink_count = 0;
 
+	char msg[32];
+	snprintf(msg, 32, "PILL(%lu): FAIL", data->pill_slot);
+	if (data->network_joined) lora_send_msg(msg);
 	fprintf(stderr, "[DROPF] Pill drop not detected!\n");
-	if (data->network_joined) lora_send_msg("PILL: FAIL!");
 
 	while (blink_count != blink_count_target * 2) {
 		if (blink_leds_err(data)) blink_count++;
