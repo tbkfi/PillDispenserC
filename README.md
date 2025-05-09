@@ -1,6 +1,7 @@
 # PillDispenserC
 ## SI-E Project
 Group members: Matías Villa Lemes, Phoebe Kuusijärvi, Tuomo Björk.
+[Project Report](https://metropoliafi-my.sharepoint.com/:w:/g/personal/tuomob_metropolia_fi/ESMGlAUy8MNKhtDYp2b70XUBBEPZKpSGK42q-b4K0jdYjQ?e=bbJPV0)
 
 ### Documentation
 - Project description and value proposition.
